@@ -6986,67 +6986,120 @@ function camouDrawTracklist() {
   sceneNeedsRender = true;
 }
 
-const CAMOU_COUNTDOWN_TARGET = new Date(2026, 10, 27, 0, 0, 0, 0);
+/* =========================================
+   CAMOU / SINCE
+   ZEIT SEIT DEM ONLINE-START
+========================================= */
+
+// Startzeit: 27. November 2026, 00:00 Uhr Schweizer Zeit
+const CAMOU_ONLINE_SINCE =
+  new Date("2026-11-27T00:00:00+01:00");
+
 
 function camouDrawCountdown() {
+
   const { canvas, texture } = camouCountdownOverlay;
   const ctx = canvas.getContext("2d");
+
   const w = canvas.width;
   const h = canvas.height;
-  const remaining = Math.max(0, CAMOU_COUNTDOWN_TARGET.getTime() - Date.now());
 
-  const totalSeconds = Math.floor(remaining / 1000);
-  const days = Math.floor(totalSeconds / 86400);
-  const hours = Math.floor((totalSeconds % 86400) / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
+  // Vergangene Zeit seit dem Start berechnen
+  const elapsed = Math.max(
+    0,
+    Math.floor(
+      (Date.now() - CAMOU_ONLINE_SINCE.getTime()) / 1000
+    )
+  );
+
+  const days = Math.floor(elapsed / 86400);
+  const hours = Math.floor((elapsed % 86400) / 3600);
+  const minutes = Math.floor((elapsed % 3600) / 60);
+  const seconds = elapsed % 60;
 
   ctx.clearRect(0, 0, w, h);
+
   ctx.save();
+
   ctx.translate(w / 2, h / 2);
+
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  // Die alte Countdown-Ueberschrift wurde entfernt.
+  // Überschrift
+  ctx.fillStyle = "rgba(38,86,93,.85)";
+  ctx.font = "500 24px 'DM Mono', monospace";
 
+  ctx.fillText(
+    "CAMOU / SINCE",
+    0,
+    -112
+  );
+
+  // Grosse Tagesanzeige
   ctx.fillStyle = "#FCFCFC";
   ctx.shadowColor = "rgba(0,0,0,.48)";
   ctx.shadowBlur = 12;
+
   ctx.font = "300 112px Manrope, Arial, sans-serif";
-  ctx.fillText(String(days).padStart(2, "0"), 0, 8);
+
+  ctx.fillText(
+    String(days).padStart(2, "0"),
+    0,
+    -8
+  );
+
   ctx.shadowBlur = 0;
 
-  ctx.fillStyle = "rgba(38,86,93,.80)";
-  ctx.font = "500 20px 'DM Mono', monospace";
-  ctx.fillText("TAGE", 0, 67);
+  // Beschriftung
+  ctx.fillStyle = "rgba(38,86,93,.85)";
+  ctx.font = "500 19px 'DM Mono', monospace";
 
+  ctx.fillText(
+    "TAGE ONLINE",
+    0,
+    65
+  );
+
+  // Stunden, Minuten und Sekunden
   ctx.fillStyle = "#FCFCFC";
-  ctx.font = "500 30px 'DM Mono', monospace";
+  ctx.font = "500 29px 'DM Mono', monospace";
+
   ctx.fillText(
     `${String(hours).padStart(2, "0")} : ${String(minutes).padStart(2, "0")} : ${String(seconds).padStart(2, "0")}`,
     0,
-    112
+    119
   );
 
+  // Startdatum
   ctx.fillStyle = "rgba(38,86,93,.78)";
   ctx.font = "500 17px 'DM Mono', monospace";
-  ctx.fillText("27 . 11 . 2026", 0, 174);
+
+  ctx.fillText(
+    "27 . 11 . 2026",
+    0,
+    184
+  );
 
   ctx.restore();
+
   texture.needsUpdate = true;
   sceneNeedsRender = true;
 }
 
+// Beide Kugelflächen initial zeichnen
 camouDrawTracklist();
 camouDrawCountdown();
 
-// Nur die Countdown-Flaeche wird sekundenweise neu gezeichnet.
+// Counter jede Sekunde aktualisieren
 const camouCountdownTimer = window.setInterval(
   camouDrawCountdown,
   1000
 );
 
 /* ENDE CAMOU – TRACKLIST + COUNTDOWN */
+
+
 // ============================================================
 // CAMOU / YOUTUBE FENSTER AUF DER GROSSEN 3D-KUGEL
 // ============================================================
