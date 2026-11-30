@@ -1077,6 +1077,8 @@ let camouAmbientGestureSeen = false;
 let camouAmbientFadeFrame = null;
 let camouAmbientFadeActive = false;
 let camouAmbientFadeGeneration = 0;
+// YouTube-Wiedergabestatus
+let youtubeVideoPlaying = false;
 
 function camouCancelAmbientFade() {
   // Beim schnellen Umschalten zwischen Video und Loop keine alten
@@ -1139,7 +1141,12 @@ function camouFadeAmbientForVideo() {
 
 function camouPlayAmbientIfPossible() {
   // Sobald das Video pausiert wird, sofort mit normalem Pegel weiter.
-  if (homeVideoStarting || !homeVideo.paused || document.hidden) return;
+  if (
+  youtubeVideoPlaying ||
+  homeVideoStarting ||
+  !homeVideo.paused ||
+  document.hidden
+) return;
   camouCancelAmbientFade();
   camouAmbientAudio.volume = CAMOU_AMBIENT_BASE_VOLUME;
   if (!camouAmbientAudio.paused) return;
