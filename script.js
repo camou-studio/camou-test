@@ -7370,27 +7370,220 @@ camouDrawYouTubeWindow(null);
 camouYouTubeThumbnail.src =
   `https://img.youtube.com/vi/${CAMOU_YOUTUBE_ID}/hqdefault.jpg`;
 
-
 // ------------------------------------------------------------
-// 5. YOUTUBE PLAYER MODAL
+// 5. YOUTUBE PLAYER UND AUDIO-SYNCHRONISATION
 // ------------------------------------------------------------
 
 const youtubeModal = $("youtube-modal");
-
-const youtubePlayer = $("youtube-modal-player");
-
+const youtubePlayerHost = $("youtube-modal-player");
 const youtubeClose = $("youtube-modal-close");
 
 let youtubeOpen = false;
+let camouYouTubePlayer = null;
+let camouYouTubeApiPromise = null;
 
-// Modal direkt an den Body hängen.
 if (youtubeModal) {
   document.body.appendChild(youtubeModal);
 }
 
 
+// Hintergrundmusik gezielt steuern
+function camouSetYouTubeAudioSuppressed(suppressed) {
+
+  youtubeVideoPlaying = Boolean(suppressed);
+
+  if (youtubeVideoPlaying) {
+
+    // Laufende Lautstärke-Überblendungen abbrechen.
+    camouCancelAmbientFade();
+
+    // Hintergrundmusik sofort pausieren.
+    if (!camouAmbientAudio.paused) {
+      camouAmbientAudio.pause();
+    }
+
+    camouAmbientAudio.volume =
+      CAMOU_AMBIENT_BASE_VOLUME;
+
+  } else {
+
+    // Hintergrundmusik wieder aufnehmen.
+    // Die bestehende HOME-Video-Logik bleibt aktiv.
+    camouPlayAmbientIfPossible();
+
+  }
+}
+
+
+// YouTube IFrame API laden
+function camouLoadYouTubeAPI() {
+
+  if (window.YT && window.YT.Player) {
+    return Promise.resolve(window.YT);
+  }
+
+  if (camouYouTubeApiPromise) {
+    return camouYouTubeApiPromise;
+  }
+
+  camouYouTubeApiPromise = new Promise(
+    (resolve, reject) => {
+
+      const previousCallback =
+        window.onYouTubeIframeAPIReady;
+
+      window.onYouTubeIframeAPIReady = () => {
+
+        if (typeof previousCallback === "function") {
+          previousCallback();
+        }
+
+        resolve(window.YT);
+
+      };
+
+      let script = document.querySelector(
+        'script[src="https://www.youtube.com/iframe_api"]'
+      );
+
+      if (!script) {
+
+        script = document.createElement("script");
+
+        script.src =
+          "https://www.youtube.com/iframe_api";
+
+        script.async = true;
+
+        script.onerror = () => {
+          camouYouTubeApiPromise = null;
+          reject(new Error("YouTube API konnte nicht geladen werden."));
+        };
+
+        document.head.appendChild(script);
+
+      }
+
+    }
+  );
+
+  return camouYouTubeApiPromise;
+
+}
+
+
+// Player erzeugen
+async function camouEnsureYouTubePlayer() {
+
+  if (camouYouTubePlayer) {
+    return camouYouTubePlayer;
+  }
+
+  try {
+
+    await camouLoadYouTubeAPI();
+
+    if (!youtubeOpen || camouYouTubePlayer) {
+      return camouYouTubePlayer;
+    }
+
+    camouYouTubePlayer = new YT.Player(
+      "youtube-modal-player",
+      {
+        width: "100%",
+        height: "100%",
+
+        videoId: "X-5j2UTqLy0",
+
+        playerVars: {
+          autoplay: 1,
+          controls: 1,
+          rel: 0,
+          playsinline: 1,
+          enablejsapi: 1,
+          origin: window.location.origin
+        },
+
+        events: {
+
+          // Player bereit
+          onReady: event => {
+
+            if (youtubeOpen) {
+              event.target.playVideo();
+            }
+
+          },
+
+          // Tatsächlicher Wiedergabestatus
+          onStateChange: event => {
+
+            if (!window.YT) return;
+
+            const state = event.data;
+
+            if (state === YT.PlayerState.PLAYING) {
+
+              // Video läuft: Musik pausieren.
+              camouSetYouTubeAudioSuppressed(true);
+
+            } else if (
+              state === YT.PlayerState.PAUSED ||
+              state === YT.PlayerState.ENDED
+            ) {
+
+              // Video pausiert oder beendet:
+              // Hintergrundmusik wieder starten.
+              camouSetYouTubeAudioSuppressed(false);
+
+            }
+
+          },
+
+          // Fehler beim Abspielen
+          onError: event => {
+
+            console.error(
+              "CAMOU YouTube Player:",
+              event.data
+            );
+
+            camouSetYouTubeAudioSuppressed(false);
+
+          },
+
+          // Autoplay möglicherweise vom Browser blockiert
+          onAutoplayBlocked: () => {
+
+            console.info(
+              "CAMOU: Bitte die Wiedergabe im YouTube-Player starten."
+            );
+
+          }
+
+        }
+
+      }
+    );
+
+    return camouYouTubePlayer;
+
+  } catch (error) {
+
+    console.error(
+      "CAMOU YouTube API:",
+      error
+    );
+
+    camouSetYouTubeAudioSuppressed(false);
+
+  }
+
+}
+
+
 // ------------------------------------------------------------
-// 6. PLAYER ÖFFNEN
+// 6. YOUTUBE FENSTER ÖFFNEN
 // ------------------------------------------------------------
 
 function openYouTubeModal() {
@@ -7411,15 +7604,20 @@ function openYouTubeModal() {
 
   stage.classList.remove("dragging");
 
-  // Fenster sichtbar machen.
+  // Player-Fenster öffnen.
   youtubeModal.hidden = false;
   youtubeModal.style.display = "flex";
 
-  // Player erst jetzt laden und starten.
-  if (youtubePlayer) {
+  if (camouYouTubePlayer) {
 
-    youtubePlayer.src =
-      youtubePlayer.dataset.src;
+    // Bei erneutem Öffnen das Video von vorne starten.
+    camouYouTubePlayer.loadVideoById(
+      "X-5j2UTqLy0"
+    );
+
+  } else {
+
+    void camouEnsureYouTubePlayer();
 
   }
 
@@ -7431,7 +7629,7 @@ function openYouTubeModal() {
 
 
 // ------------------------------------------------------------
-// 7. PLAYER SCHLIESSEN
+// 7. YOUTUBE FENSTER SCHLIESSEN
 // ------------------------------------------------------------
 
 function closeYouTubeModal() {
@@ -7440,16 +7638,19 @@ function closeYouTubeModal() {
 
   youtubeOpen = false;
 
+  // Player stoppen.
+  camouYouTubePlayer?.stopVideo();
+
+  // Hintergrundmusik wieder freigeben.
+  camouSetYouTubeAudioSuppressed(false);
+
   youtubeModal.hidden = true;
   youtubeModal.style.display = "none";
-
-  // Video wirklich stoppen.
-  youtubePlayer?.removeAttribute("src");
 
 }
 
 
-// Schliessen über X
+// X-Button
 youtubeClose?.addEventListener(
   "click",
   event => {
@@ -7463,7 +7664,7 @@ youtubeClose?.addEventListener(
 );
 
 
-// Schliessen über Hintergrund
+// Hintergrund
 youtubeModal?.addEventListener(
   "click",
   event => {
@@ -7481,7 +7682,7 @@ youtubeModal?.addEventListener(
 );
 
 
-// Escape-Taste
+// Escape
 window.addEventListener(
   "keydown",
   event => {
@@ -7497,7 +7698,6 @@ window.addEventListener(
 
   }
 );
-
 
 // ------------------------------------------------------------
 // 8. KLICKERKENNUNG AUF DER GROSSEN KUGEL
