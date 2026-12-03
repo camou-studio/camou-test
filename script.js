@@ -1501,6 +1501,9 @@ function registerMotion(delta) {
 }
 
 function onOrientation(event) {
+
+  if (!sensorOptIn) return;
+
   const now = performance.now();
 
   const alpha = event.alpha;
@@ -1576,8 +1579,11 @@ window.addEventListener(
 
 window.addEventListener(
   "devicemotion",
-  event => {
-    const now = performance.now();
+event => {
+
+  if (!sensorOptIn) return;
+
+  const now = performance.now();
 
     if (now - orientationLastAt < 450) return;
 
@@ -4446,10 +4452,19 @@ function camouHorizontalDirection() {
   return Math.cos(rotationX) < 0 ? -1 : 1;
 
 }
-
+let camouLastAnimationTime = null;
 function animate(now = 0) {
   requestAnimationFrame(animate);
+const frameDelta = camouLastAnimationTime === null
+  ? 16.67
+  : Math.min(50, Math.max(1, now - camouLastAnimationTime));
 
+camouLastAnimationTime = now;
+
+const frictionFactor = Math.pow(
+  CONFIG.friction,
+  frameDelta / 16.67
+);
   if (camouWorldFlight) camouUpdateWorldFlight(now);
 
   /* NAVIGATION – DREI PHASEN */
@@ -4572,8 +4587,8 @@ function animate(now = 0) {
         rotationX += velocityX;
     }
 
-    velocityY *= CONFIG.friction;
-    velocityX *= CONFIG.friction;
+    velocityY *= frictionFactor;
+velocityX *= frictionFactor;
 
     if (Math.abs(velocityY) < 0.00004) {
         velocityY = 0;
@@ -7704,6 +7719,15 @@ function openYouTubeModal() {
   if (!youtubeModal || youtubeOpen) return;
 
   youtubeOpen = true;
+
+  // HOME-Video beim Öffnen von YouTube pausieren.
+  if (!homeVideo.paused) {
+    homeVideo.pause();
+    homeVideoPlaying = false;
+    stopHomeVideoFrameUpdates();
+    updateHomeVideoFrame();
+  }
+
 
   // Kugelbewegung stoppen.
   velocityX = 0;
