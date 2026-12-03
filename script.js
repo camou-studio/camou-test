@@ -1141,12 +1141,14 @@ function camouFadeAmbientForVideo() {
 
 function camouPlayAmbientIfPossible() {
   // Sobald das Video pausiert wird, sofort mit normalem Pegel weiter.
-  if (
-  youtubeVideoPlaying ||
-  homeVideoStarting ||
-  !homeVideo.paused ||
-  document.hidden
+if (
+    youtubeOpen ||
+    youtubeVideoPlaying ||
+    homeVideoStarting ||
+    !homeVideo.paused ||
+    document.hidden
 ) return;
+
   camouCancelAmbientFade();
   camouAmbientAudio.volume = CAMOU_AMBIENT_BASE_VOLUME;
   if (!camouAmbientAudio.paused) return;
@@ -4562,33 +4564,35 @@ const frictionFactor = Math.pow(
       }
     }
      
+
 } else if (!isDragging && !camouWorldFlight) {
 
     const horizontalDirection =
         camouHorizontalDirection();
 
+    // Drehbewegung an die vergangene Zeit anpassen.
+    const frameFactor = frameDelta / 16.67;
+
     if (camouWorldMode === "planet") {
 
-        // Nachlaufen mit derselben Rotation
-        // wie bei der direkten Mausbewegung.
         if (velocityX !== 0 || velocityY !== 0) {
             camouRotateExplorePlanet(
-                velocityY,
-                velocityX
+                velocityY * frameFactor,
+                velocityX * frameFactor
             );
         }
 
     } else {
 
-        // Hauptkugel unverändert
         rotationY +=
-            velocityY * horizontalDirection;
+            velocityY * horizontalDirection * frameFactor;
 
-        rotationX += velocityX;
+        rotationX += velocityX * frameFactor;
     }
 
     velocityY *= frictionFactor;
-velocityX *= frictionFactor;
+    velocityX *= frictionFactor;
+
 
     if (Math.abs(velocityY) < 0.00004) {
         velocityY = 0;
@@ -7719,7 +7723,9 @@ function openYouTubeModal() {
   if (!youtubeModal || youtubeOpen) return;
 
   youtubeOpen = true;
-
+// Während des Öffnens keine Hintergrundmusik abspielen.
+camouSetYouTubeAudioSuppressed(true);
+   
   // HOME-Video beim Öffnen von YouTube pausieren.
   if (!homeVideo.paused) {
     homeVideo.pause();
