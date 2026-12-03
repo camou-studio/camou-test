@@ -4256,7 +4256,7 @@ window.addEventListener(
       return;
     }
 
-    if (spotifyOpen || contactOpen) return;
+    if (spotifyOpen || contactOpen || youtubeOpen) return;
 
     if (
       ["INPUT", "TEXTAREA", "SELECT"].includes(
@@ -4319,7 +4319,7 @@ window.addEventListener(
       } else {
 
         // Hauptkugel unverändert
-        rotationX -= -0.25;
+        rotationX -= 0.25;
 
       }
 
@@ -4382,10 +4382,6 @@ const camouProjectYawQuat = new THREE.Quaternion();
    PROJEKTPLANET / FREIE 3D-ROTATION
 ========================================= */
 
-let camouExploreX = 0;
-let camouExploreY = 0;
-let camouExploreRoll = 0;
-
 // Aktuelle Ausrichtung des zweiten Planeten
 const camouExploreQuaternion = new THREE.Quaternion();
 
@@ -4441,14 +4437,14 @@ function camouGetExploreQuaternion() {
 }
 
 
-function camouHorizontalDirection() {
-  const tilt = camouWorldMode === "planet"
-    ? camouExploreX
-    : rotationX;
 
-  // Horizontale Richtung nach
-  // einer Ueberkopf-Drehung korrigieren.
-  return Math.cos(tilt) < 0 ? -1 : 1;
+function camouHorizontalDirection() {
+
+  // Diese Richtungskorrektur gilt nur
+  // für die Hauptkugel.
+
+  return Math.cos(rotationX) < 0 ? -1 : 1;
+
 }
 
 function animate(now = 0) {
@@ -6563,10 +6559,8 @@ rotationX = camouPortalView.x;
 rotationY = camouPortalView.y;
 camera.rotation.z = camouPortalView.roll;
 
-camouExploreX = 0;
-camouExploreY = 0;
-camouExploreRoll = 0;
-camouExploreQuaternion.identity();     
+camouExploreQuaternion.identity();
+     
 camouWorldMode = "planet";
 camouSetSecondProjectInfo();
      
@@ -7837,14 +7831,16 @@ handleGlobeClick = function(event) {
     const point = texturePoint(event);
 
     // Nur die sichtbare Videofensterfläche ist klickbar.
-    if (
-      point?.index === 6 &&
-      Math.abs(point.x) <= 430 &&
-      Math.abs(point.y) <= 280
-    ) {
+
+if (
+  point?.index === 6 &&
+  point.x >= -425 &&
+  point.x <= 101 &&
+  point.y >= -275 &&
+  point.y <= 115
+) {
 
       openYouTubeModal();
-
       return;
 
     }
