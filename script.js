@@ -1078,6 +1078,7 @@ let camouAmbientFadeFrame = null;
 let camouAmbientFadeActive = false;
 let camouAmbientFadeGeneration = 0;
 // YouTube-Wiedergabestatus
+let youtubeOpen = false;
 let youtubeVideoPlaying = false;
 
 function camouCancelAmbientFade() {
@@ -7510,7 +7511,6 @@ const youtubeModal = $("youtube-modal");
 const youtubePlayerHost = $("youtube-modal-player");
 const youtubeClose = $("youtube-modal-close");
 
-let youtubeOpen = false;
 let camouYouTubePlayer = null;
 let camouYouTubeApiPromise = null;
 
