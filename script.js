@@ -8646,285 +8646,258 @@ if (
 // ============================================================
 
 /* ============================================================
-   CTRLZ / NAHTLOSER MONDFLUG (VARIANTE B)
-   Start: exakt die aktuell sichtbare camOu-Ansicht.
-   Kein Seitenwechsel waehrend des Fluges. Die URL wird erst
-   nach Ankunft auf /ctrlz/ gesetzt (History API).
+   CTRLZ / V3 - EIN MOND HINTER DER BESTEHENDEN HAUPTKUGEL
+   Keine zweite mineralische Kugel. Eine gemeinsame Three.js-Szene.
 ============================================================ */
-
 const CAMOU_CTRLZ_URL = new URL('./ctrlz/', import.meta.url);
-const CAMOU_CTRLZ_PLACE = { lon: 168, lat: 39, tiltR: 7 * RAD };
-const camouCtrlzCanvas = document.createElement('canvas');
-camouCtrlzCanvas.width = CAMOU_V2_W;
-camouCtrlzCanvas.height = CAMOU_V2_H;
-const camouCtrlzCtx = camouCtrlzCanvas.getContext('2d');
-camouCtrlzCtx.translate(CAMOU_V2_W / 2, CAMOU_V2_H / 2);
-camouCtrlzCtx.textAlign = 'center';
-camouCtrlzCtx.textBaseline = 'middle';
-camouCtrlzCtx.shadowColor = 'rgba(0,0,0,.55)';
-camouCtrlzCtx.shadowBlur = 13;
-camouCtrlzCtx.fillStyle = '#FCFCFC';
-camouCtrlzCtx.font = "500 37px 'DM Mono', monospace";
-camouCtrlzCtx.fillText('ctrlz  ↗', 0, 0);
-camouCtrlzCtx.strokeStyle = '#C0C47A';
-camouCtrlzCtx.lineWidth = 2;
-camouCtrlzCtx.beginPath();
-camouCtrlzCtx.moveTo(-105, 28);
-camouCtrlzCtx.lineTo(105, 28);
-camouCtrlzCtx.stroke();
-const camouCtrlzTexture = new THREE.CanvasTexture(camouCtrlzCanvas);
-camouCtrlzTexture.colorSpace = THREE.SRGBColorSpace;
-const camouCtrlzMesh = new THREE.Mesh(
-  camouV2Geometry(CAMOU_CTRLZ_PLACE),
-  new THREE.MeshBasicMaterial({ map: camouCtrlzTexture, transparent: true,
-    depthTest: true, depthWrite: false, side: THREE.DoubleSide })
-);
-camouCtrlzMesh.renderOrder = 4;
-camouCtrlzMesh.userData.sectionIndex = 7;
-globeGroup.add(camouCtrlzMesh);
-CAMOU_V2_MESHES[7] = camouCtrlzMesh;
+const CAMOU_CTRLZ_PLACE = {lon:168,lat:39,tiltR:7*RAD};
+const camouCtrlzCanvas=document.createElement('canvas');
+camouCtrlzCanvas.width=CAMOU_V2_W;camouCtrlzCanvas.height=CAMOU_V2_H;
+const camouCtrlzCtx=camouCtrlzCanvas.getContext('2d');
+camouCtrlzCtx.translate(CAMOU_V2_W/2,CAMOU_V2_H/2);
+camouCtrlzCtx.textAlign='center';camouCtrlzCtx.textBaseline='middle';
+camouCtrlzCtx.fillStyle='#FCFCFC';camouCtrlzCtx.shadowColor='rgba(0,0,0,.55)';
+camouCtrlzCtx.shadowBlur=13;camouCtrlzCtx.font="500 37px 'DM Mono', monospace";
+camouCtrlzCtx.fillText('ctrlz  ↗',0,0);
+const camouCtrlzTexture=new THREE.CanvasTexture(camouCtrlzCanvas);
+camouCtrlzTexture.colorSpace=THREE.SRGBColorSpace;
+const camouCtrlzMesh=new THREE.Mesh(camouV2Geometry(CAMOU_CTRLZ_PLACE),
+  new THREE.MeshBasicMaterial({map:camouCtrlzTexture,transparent:true,
+    depthTest:true,depthWrite:false,side:THREE.DoubleSide}));
+camouCtrlzMesh.renderOrder=4;camouCtrlzMesh.userData.sectionIndex=7;
+globeGroup.add(camouCtrlzMesh);CAMOU_V2_MESHES[7]=camouCtrlzMesh;
 
-/* CTRLZ V2: Orbit-Reveal um die reale camOu-Kugel, ohne Szenenwechsel. */
-let camouCtrlzState = null;
-let camouCtrlzBodies = null;
-let camouCtrlzPreviousUrl = null;
-const camouCtrlzReduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const camouCtrlzEase = t => smooth(clamp(t, 0, 1));
-const camouCtrlzOverlay = document.createElement('div');
-Object.assign(camouCtrlzOverlay.style, {
-  position:'fixed', inset:'0', zIndex:'75', display:'none',
-  pointerEvents:'none', fontFamily:'Manrope,Arial,sans-serif'
-});
-const camouCtrlzPanel = document.createElement('section');
-camouCtrlzPanel.setAttribute('aria-label','ctrlz Single');
-Object.assign(camouCtrlzPanel.style, {
-  position:'absolute', left:'50%', bottom:'max(22px,7vh)',
-  transform:'translateX(-50%)', width:'min(85vw,420px)',
-  textAlign:'center', padding:'16px 20px', pointerEvents:'auto',
-  color:'#26565D', background:'rgba(252,252,252,.9)',
-  border:'1px solid rgba(38,86,93,.25)', borderRadius:'12px', display:'none'
-});
-camouCtrlzPanel.innerHTML = '<small>SINGLE / NEU</small><h1 style="font-weight:300;font-size:clamp(36px,6vw,64px);margin:5px">ctrlz</h1><p style="font-size:13px">Streaming-Link folgt.</p>';
-const camouCtrlzBack = document.createElement('button');
-camouCtrlzBack.type='button';
-camouCtrlzBack.textContent='← ZURÜCK ZU camOu';
-Object.assign(camouCtrlzBack.style, {
-  position:'absolute', top:'max(80px,11vh)', left:'max(16px,3vw)',
-  padding:'12px 15px', background:'rgba(252,252,252,.94)',
-  border:'1px solid #B8C3C5', borderRadius:'5px', color:'#26565D',
-  cursor:'pointer', pointerEvents:'auto', font:'500 12px Manrope,Arial,sans-serif'
-});
-camouCtrlzOverlay.append(camouCtrlzBack,camouCtrlzPanel);
-document.body.appendChild(camouCtrlzOverlay);
+const camouCtrlzReduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const camouCtrlzEase=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+const camouCtrlzOrigin=new THREE.Vector3(0,0,0);
+const camouCtrlzMoonHome=new THREE.Vector3(0,0,-10.5);
+const camouCtrlzAxisX=new THREE.Vector3(1,0,0);
+const camouCtrlzAxisY=new THREE.Vector3(0,1,0);
+const camouCtrlzStep=new THREE.Quaternion();
+const camouCtrlzTarget=new THREE.Vector3();
+let camouCtrlzState=null,camouCtrlzMoon=null;
+let camouCtrlzPreviousUrl='';
+const camouCtrlzTouches=new Map();
+let camouCtrlzInertiaX=0,camouCtrlzInertiaY=0;
 
-function camouCtrlzCreateBodies() {
-  if (camouCtrlzBodies) return camouCtrlzBodies;
-  // System hinter der Hauptkugel: zunächst vollständig verdeckt.
-  const system = new THREE.Group();
-  system.position.set(0,0,-11);
-  const planet = new THREE.Mesh(
-    new THREE.SphereGeometry(2.8, mobile?48:80, mobile?32:56),
-    new THREE.MeshStandardMaterial({map:camouCreateRockyWorldTexture(),roughness:.94})
-  );
-  system.add(planet);
-  const orbit = new THREE.Group(); system.add(orbit);
-  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
-  const g=canvas.getContext('2d');g.fillStyle='#809da2';g.fillRect(0,0,512,256);
-  for(let i=0;i<300;i++){
-    const x=(i*197.3)%512,y=(i*89.7)%256,r=2+(i*13%32);
-    g.fillStyle=i%3?'rgba(40,70,80,.16)':'rgba(255,245,225,.15)';
+// Nur ein dritter Himmelskoerper. Kein zusaetzlicher mineralischer Planet.
+function camouCtrlzCreateMoon(){
+  if(camouCtrlzMoon)return camouCtrlzMoon;
+  const c=document.createElement('canvas');c.width=1024;c.height=512;
+  const g=c.getContext('2d');
+  const gradient=g.createLinearGradient(0,0,1024,512);
+  gradient.addColorStop(0,'#b6d4d0');gradient.addColorStop(.5,'#779da4');
+  gradient.addColorStop(1,'#345d69');g.fillStyle=gradient;g.fillRect(0,0,1024,512);
+  for(let i=0;i<750;i++){
+    const x=(i*197.3)%1024,y=(i*89.7)%512,r=2+(i*13%54);
+    g.fillStyle=i%3?'rgba(27,59,73,.12)':'rgba(255,250,229,.13)';
     g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();
   }
-  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
-  const moon=new THREE.Mesh(
-    new THREE.SphereGeometry(1.15,mobile?48:80,mobile?32:56),
-    new THREE.MeshStandardMaterial({map:tex,roughness:.9})
-  );
-  moon.position.set(0,0,-5.2); orbit.add(moon);
-  system.visible=false;scene.add(system);
-  camouCtrlzBodies={system,planet,orbit,moon};
-  return camouCtrlzBodies;
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
+  const moon=new THREE.Group();moon.position.copy(camouCtrlzMoonHome);
+  const surface=new THREE.Mesh(new THREE.SphereGeometry(1.3,mobile?48:96,mobile?32:64),
+    new THREE.MeshStandardMaterial({map:tex,roughness:.92}));moon.add(surface);
+  // Die Single wird direkt auf der Mondoberflaeche angezeigt.
+  const labelCanvas=document.createElement('canvas');
+  labelCanvas.width=1024;labelCanvas.height=512;
+  const l=labelCanvas.getContext('2d');
+  l.textAlign='center';l.textBaseline='middle';
+  l.shadowColor='rgba(0,0,0,.5)';l.shadowBlur=16;
+  l.fillStyle='#FCFCFC';l.font='300 156px Manrope,Arial,sans-serif';
+  l.fillText('ctrlz',512,228);
+  l.font="500 32px 'DM Mono',monospace";
+  l.fillText('SINGLE / NEU',512,338);
+  const labelTex=new THREE.CanvasTexture(labelCanvas);
+  labelTex.colorSpace=THREE.SRGBColorSpace;
+  const label=new THREE.Mesh(new THREE.PlaneGeometry(2.15,1.075),
+    new THREE.MeshBasicMaterial({map:labelTex,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
+  label.position.z=1.305;moon.add(label);
+  moon.visible=false;scene.add(moon);camouCtrlzMoon=moon;
+  return moon;
 }
-const camouCtrlzTmp=new THREE.Vector3();
-const camouCtrlzQ=new THREE.Quaternion();
-const camouCtrlzAX=new THREE.Vector3(1,0,0);
-const camouCtrlzAY=new THREE.Vector3(0,1,0);
-let camouCtrlzTouches=new Map();
-let camouCtrlzLastTouch=null;
-let camouCtrlzInertiaX=0,camouCtrlzInertiaY=0;
+
+const camouCtrlzOverlay=document.createElement('div');
+Object.assign(camouCtrlzOverlay.style,{position:'fixed',inset:'0',zIndex:'75',
+  display:'none',pointerEvents:'none',fontFamily:'Manrope,Arial,sans-serif'});
+const camouCtrlzBack=document.createElement('button');
+camouCtrlzBack.type='button';camouCtrlzBack.textContent='← ZURÜCK ZU camOu';
+Object.assign(camouCtrlzBack.style,{position:'absolute',top:'max(80px,11vh)',
+  left:'max(16px,3vw)',padding:'12px 15px',background:'rgba(252,252,252,.9)',
+  border:'1px solid #B8C3C5',borderRadius:'5px',color:'#26565D',
+  cursor:'pointer',pointerEvents:'auto',font:'500 12px Manrope,Arial,sans-serif'});
+camouCtrlzOverlay.append(camouCtrlzBack);document.body.appendChild(camouCtrlzOverlay);
 
 function camouCtrlzStart(event){
   event?.preventDefault?.();
-  if(camouCtrlzState || camouWorldFlight || camouWorldMode!=='camou')return;
-  const bodies=camouCtrlzCreateBodies();
+  if(camouCtrlzState||camouWorldFlight||camouWorldMode!=='camou')return;
+  const moon=camouCtrlzCreateMoon();
   camouCtrlzPreviousUrl=location.href;
-  camouCtrlzState={
-    phase:'out',start:performance.now(),
+  camouCtrlzState={phase:'out',start:performance.now(),
     fromCamera:camera.position.clone(),fromQuaternion:camera.quaternion.clone(),
     fromRotationX:rotationX,fromRotationY:rotationY,fromZoom:currentZoom,
-    fromMenu:menuAnimating,fromHomeVideoPlaying:!homeVideo.paused,
-    fromGlobePosition:globeGroup.position.clone(),
-    fromGlobeScale:globeGroup.scale.clone(),
-    fromAmbient:camouSoundscapeMode
-  };
+    fromGlobePosition:globeGroup.position.clone(),fromGlobeScale:globeGroup.scale.clone(),
+    moonDistance:4.1};
   menuAnimating=false;camouNavPhase='idle';velocityX=velocityY=0;
   isDragging=false;pointers.clear();pointerStart=null;
   stage.classList.remove('dragging');
   if(!homeVideo.paused)homeVideo.pause();
   camouPauseBothAmbientLoops();
-  camouCtrlzOverlay.style.display='block';
-  camouCtrlzPanel.style.display='none';
-  bodies.system.visible=false;
-  bodies.orbit.rotation.y=0;
-  bodies.moon.quaternion.identity();
-  sceneNeedsRender=true;
+  camouCtrlzTouches.clear();camouCtrlzInertiaX=camouCtrlzInertiaY=0;
+  moon.visible=true;moon.quaternion.identity();
+  // Mond ist von der Ausgangskamera aus hinter der Hauptkugel verdeckt.
+  camouCtrlzOverlay.style.display='block';sceneNeedsRender=true;
 }
 function camouCtrlzReturn(){
-  const s=camouCtrlzState;if(!s || s.phase==='return')return;
+  const s=camouCtrlzState;if(!s||s.phase==='return')return;
   s.phase='return';s.start=performance.now();
   s.returnCamera=camera.position.clone();
   s.returnQuaternion=camera.quaternion.clone();
-  camouCtrlzPanel.style.display='none';
   camouCtrlzTouches.clear();sceneNeedsRender=true;
 }
 camouCtrlzBack.addEventListener('click',camouCtrlzReturn);
 const camouCtrlzOriginalClick=handleGlobeClick;
 handleGlobeClick=function(event){
-  if(!camouCtrlzState && camouWorldMode==='camou' && !camouWorldFlight){
+  if(!camouCtrlzState&&camouWorldMode==='camou'&&!camouWorldFlight){
     const p=texturePoint(event);
-    if(p?.index===7 && Math.abs(p.x)<145 && Math.abs(p.y)<65){
+    if(p?.index===7&&Math.abs(p.x)<145&&Math.abs(p.y)<65){
       camouCtrlzStart(event);return;
     }
   }
   if(!camouCtrlzState)camouCtrlzOriginalClick(event);
 };
 const camouCtrlzNav=document.querySelector('.navigation');
-if(camouCtrlzNav && !camouCtrlzNav.querySelector('.camou-ctrlz-link')){
-  const link=document.createElement('a');
-  link.className='nav-link camou-ctrlz-link';link.href=CAMOU_CTRLZ_URL.href;
-  link.textContent='ctrlz';link.setAttribute('aria-label','ctrlz: Single-Welt entdecken');
+if(camouCtrlzNav&&!camouCtrlzNav.querySelector('.camou-ctrlz-link')){
+  const link=document.createElement('a');link.className='nav-link camou-ctrlz-link';
+  link.href=CAMOU_CTRLZ_URL.href;link.textContent='ctrlz';
+  link.setAttribute('aria-label','ctrlz: Single-Welt entdecken');
   link.addEventListener('click',camouCtrlzStart);camouCtrlzNav.appendChild(link);
 }
-// Capture-Phase: auf dem dritten Himmelskoerper nicht die Hauptkugel drehen.
+function camouCtrlzRotate(dx,dy){
+  if(!camouCtrlzMoon)return;
+  camouCtrlzStep.setFromAxisAngle(camouCtrlzAxisY,dx);
+  camouCtrlzMoon.quaternion.premultiply(camouCtrlzStep);
+  camouCtrlzStep.setFromAxisAngle(camouCtrlzAxisX,dy);
+  camouCtrlzMoon.quaternion.premultiply(camouCtrlzStep).normalize();
+  sceneNeedsRender=true;
+}
+// Capture-Handler verhindern eine parallele Steuerung der Hauptkugel.
 renderer.domElement.addEventListener('pointerdown',e=>{
-  if(camouCtrlzState?.phase!=='arrived')return;
+  if(!camouCtrlzState)return;
   e.stopImmediatePropagation();e.preventDefault();
+  if(camouCtrlzState.phase!=='arrived')return;
   renderer.domElement.setPointerCapture(e.pointerId);
   camouCtrlzTouches.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  camouCtrlzLastTouch={x:e.clientX,y:e.clientY};
   camouCtrlzInertiaX=camouCtrlzInertiaY=0;
 },true);
 renderer.domElement.addEventListener('pointermove',e=>{
-  if(camouCtrlzState?.phase!=='arrived')return;
+  if(!camouCtrlzState)return;
   e.stopImmediatePropagation();
-  if(!camouCtrlzTouches.has(e.pointerId))return;
+  if(camouCtrlzState.phase!=='arrived'||!camouCtrlzTouches.has(e.pointerId))return;
+  e.preventDefault();
   const old=camouCtrlzTouches.get(e.pointerId);
   const dx=e.clientX-old.x,dy=e.clientY-old.y;
   camouCtrlzTouches.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(camouCtrlzTouches.size===1){
-    const moon=camouCtrlzBodies.moon;
-    camouCtrlzQ.setFromAxisAngle(camouCtrlzAY,dx*.005);
-    moon.quaternion.premultiply(camouCtrlzQ);
-    camouCtrlzQ.setFromAxisAngle(camouCtrlzAX,dy*.005);
-    moon.quaternion.premultiply(camouCtrlzQ).normalize();
+    camouCtrlzRotate(dx*.005,dy*.005);
     camouCtrlzInertiaX=dx*.005;camouCtrlzInertiaY=dy*.005;
   }else if(camouCtrlzTouches.size===2){
     const pts=[...camouCtrlzTouches.values()];
     const dist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
     if(camouCtrlzState.pinchDistance){
-      camouCtrlzState.moonDistance=clamp(camouCtrlzState.moonDistance*camouCtrlzState.pinchDistance/dist,2.6,9);
+      camouCtrlzState.moonDistance=clamp(camouCtrlzState.moonDistance*camouCtrlzState.pinchDistance/dist,2.8,9);
     }
     camouCtrlzState.pinchDistance=dist;
   }
-  sceneNeedsRender=true;
 },true);
 for(const type of ['pointerup','pointercancel','lostpointercapture']){
   renderer.domElement.addEventListener(type,e=>{
-    if(camouCtrlzState?.phase!=='arrived')return;
+    if(!camouCtrlzState)return;
     e.stopImmediatePropagation();camouCtrlzTouches.delete(e.pointerId);
     camouCtrlzState.pinchDistance=0;
   },true);
 }
 stage.addEventListener('wheel',e=>{
-  if(camouCtrlzState?.phase!=='arrived')return;
+  if(!camouCtrlzState)return;
   e.stopImmediatePropagation();e.preventDefault();
-  camouCtrlzState.moonDistance=clamp(camouCtrlzState.moonDistance+e.deltaY*.007,2.6,9);
-  sceneNeedsRender=true;
-},true);
-window.addEventListener('keydown',e=>{
-  if(camouCtrlzState?.phase!=='arrived')return;
-  if(e.key==='Escape'){camouCtrlzReturn();return;}
-  const d={ArrowLeft:[-.16,0],ArrowRight:[.16,0],ArrowUp:[0,-.16],ArrowDown:[0,.16]}[e.key];
-  if(d){e.preventDefault();e.stopImmediatePropagation();
-    camouCtrlzQ.setFromAxisAngle(camouCtrlzAY,d[0]);camouCtrlzBodies.moon.quaternion.premultiply(camouCtrlzQ);
-    camouCtrlzQ.setFromAxisAngle(camouCtrlzAX,d[1]);camouCtrlzBodies.moon.quaternion.premultiply(camouCtrlzQ).normalize();
+  if(camouCtrlzState.phase==='arrived'){
+    camouCtrlzState.moonDistance=clamp(camouCtrlzState.moonDistance+e.deltaY*.007,2.8,9);
+    sceneNeedsRender=true;
   }
 },true);
+window.addEventListener('keydown',e=>{
+  if(!camouCtrlzState)return;
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();camouCtrlzReturn();return;}
+  const d={ArrowLeft:[-.16,0],ArrowRight:[.16,0],ArrowUp:[0,-.16],ArrowDown:[0,.16]}[e.key];
+  if(d){e.preventDefault();e.stopImmediatePropagation();
+    if(camouCtrlzState.phase==='arrived')camouCtrlzRotate(d[0],d[1]);
+  }
+},true);
+// Zoom-Tasten benutzen bei Ankunft die Mond-Kamera statt der Hauptkugel.
+for(const [id,delta] of [['zoom-in',-.7],['zoom-out',.7],['zoom-reset',0]]){
+  const btn=document.getElementById(id);if(!btn)continue;
+  btn.addEventListener('click',e=>{
+    if(!camouCtrlzState)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    if(camouCtrlzState.phase==='arrived'){
+      camouCtrlzState.moonDistance=id==='zoom-reset'?4.1:
+        clamp(camouCtrlzState.moonDistance+delta,2.8,9);
+    }
+  },true);
+}
+
+// Der Kamerapfad ist in Weltkoordinaten an die reale Hauptkugel gebunden.
+// Phase 1: herauszoomen. Phase 2: um die Kugel auf die Rueckseite.
+// Phase 3: Mond entdecken. Phase 4: direkt auf dem Mond landen.
 function camouCtrlzTick(now){
   requestAnimationFrame(camouCtrlzTick);
   const s=camouCtrlzState;if(!s)return;
-  const b=camouCtrlzBodies;
-  const duration=camouCtrlzReduced?350:1550;
+  const moon=camouCtrlzMoon;
+  const duration=camouCtrlzReduced?400:2200;
   const u=camouCtrlzEase((now-s.start)/duration);
-  const origin=new THREE.Vector3(0,0,0);
+  const orbitRadius=17;
   if(s.phase==='out'){
-    // Erst die aktuelle camOu-Kugel unveraendert zeigen, dann herauszoomen.
-    camera.position.copy(s.fromCamera).lerp(new THREE.Vector3(0,0,16.5),u);
+    camera.position.copy(s.fromCamera).lerp(new THREE.Vector3(0,0,orbitRadius),u);
     camera.quaternion.copy(s.fromQuaternion).slerp(new THREE.Quaternion(),u);
-    if(u>=1){b.system.visible=true;s.phase='orbit';s.start=now;}
+    if(u>=1){s.phase='orbit';s.start=now;}
   }else if(s.phase==='orbit'){
-    // Um die HAUPTKUGEL fliegen, statt nur seitlich zu verschieben.
-    // Auf der Rueckseite wird das zweite System sichtbar.
-    const angle=u*2.32;
-    camera.position.set(16.5*Math.sin(angle),3.0*Math.sin(Math.PI*u),16.5*Math.cos(angle));
-    camera.lookAt(origin);
-    b.orbit.rotation.y=1.65*u;
+    // Echter Kamerabogen um die camOu-Hauptkugel, kein neues Planetensystem.
+    const angle=u*2.75;
+    camera.position.set(orbitRadius*Math.sin(angle),2.0*Math.sin(Math.PI*u),
+      orbitRadius*Math.cos(angle));
+    camera.lookAt(camouCtrlzOrigin);
     if(u>=1){s.phase='reveal';s.start=now;}
   }else if(s.phase==='reveal'){
-    // Die Kamera blickt nun hinter die Kugel zum mineralischen Planeten.
-    const start=new THREE.Vector3(16.5*Math.sin(2.32),0,16.5*Math.cos(2.32));
-    const end=new THREE.Vector3(5.6,3.1,-5.3);
+    // Erst nach dem Umlauf wendet sich der Blick dem Mond zu.
+    const start=new THREE.Vector3(orbitRadius*Math.sin(2.75),0,orbitRadius*Math.cos(2.75));
+    const end=new THREE.Vector3(5.5,2.3,-13.2);
     camera.position.copy(start).lerp(end,u);
-    const focus=origin.clone().lerp(b.system.position,u);
-    camera.lookAt(focus);
-    b.orbit.rotation.y=1.65+u*.65;
-    if(u>=1){s.phase='approach';s.start=now;s.moonDistance=4.3;}
+    camera.lookAt(camouCtrlzTarget.copy(camouCtrlzOrigin).lerp(camouCtrlzMoonHome,u));
+    if(u>=1){s.phase='approach';s.start=now;}
   }else if(s.phase==='approach'){
-    b.orbit.rotation.y=2.3+u*.22;
-    b.moon.getWorldPosition(camouCtrlzTmp);
-    const start=new THREE.Vector3(5.6,3.1,-5.3);
-    const end=camouCtrlzTmp.clone().add(new THREE.Vector3(.6,.5,4.3));
+    const start=new THREE.Vector3(5.5,2.3,-13.2);
+    const end=camouCtrlzMoonHome.clone().add(new THREE.Vector3(0,.18,4.1));
     camera.position.copy(start).lerp(end,u);
-    camera.lookAt(b.system.position.clone().lerp(camouCtrlzTmp,u));
-    if(u>=1){
-      s.phase='arrived';s.start=now;
-      s.orbitAngle=b.orbit.rotation.y;
-      s.moonDistance=4.3;
-      camouCtrlzPanel.style.display='block';
+    camera.lookAt(camouCtrlzMoonHome);
+    if(u>=1){s.phase='arrived';s.start=now;
       history.pushState({camouCtrlz:true},'',CAMOU_CTRLZ_URL.pathname);
     }
   }else if(s.phase==='arrived'){
-    b.orbit.rotation.y=s.orbitAngle;
-    b.moon.getWorldPosition(camouCtrlzTmp);
-    const target=camouCtrlzTmp.clone().add(new THREE.Vector3(0,.25,s.moonDistance));
-    camera.position.lerp(target,.16);camera.lookAt(camouCtrlzTmp);
+    camera.position.lerp(camouCtrlzTarget.copy(camouCtrlzMoonHome).add(
+      new THREE.Vector3(0,.18,s.moonDistance)),.16);
+    camera.lookAt(camouCtrlzMoonHome);
     if(Math.abs(camouCtrlzInertiaX)+Math.abs(camouCtrlzInertiaY)>.00002){
-      camouCtrlzQ.setFromAxisAngle(camouCtrlzAY,camouCtrlzInertiaX);
-      b.moon.quaternion.premultiply(camouCtrlzQ);
-      camouCtrlzQ.setFromAxisAngle(camouCtrlzAX,camouCtrlzInertiaY);
-      b.moon.quaternion.premultiply(camouCtrlzQ).normalize();
+      camouCtrlzRotate(camouCtrlzInertiaX,camouCtrlzInertiaY);
       camouCtrlzInertiaX*=.88;camouCtrlzInertiaY*=.88;
     }
   }else if(s.phase==='return'){
     camera.position.copy(s.returnCamera).lerp(s.fromCamera,u);
     camera.quaternion.copy(s.returnQuaternion).slerp(s.fromQuaternion,u);
     if(u>=1){
-      b.system.visible=false;
+      moon.visible=false;
       camera.position.copy(s.fromCamera);camera.quaternion.copy(s.fromQuaternion);
       globeGroup.position.copy(s.fromGlobePosition);
       globeGroup.scale.copy(s.fromGlobeScale);
-      rotationX=s.fromRotationX;rotationY=s.fromRotationY;
-      currentZoom=s.fromZoom;
+      rotationX=s.fromRotationX;rotationY=s.fromRotationY;currentZoom=s.fromZoom;
       camouCtrlzState=null;camouCtrlzOverlay.style.display='none';
       if(location.pathname===CAMOU_CTRLZ_URL.pathname){
         history.replaceState(null,'',camouCtrlzPreviousUrl);
@@ -8936,6 +8909,6 @@ function camouCtrlzTick(now){
 }
 requestAnimationFrame(camouCtrlzTick);
 window.addEventListener('popstate',()=>{
-  if(camouCtrlzState && location.pathname!==CAMOU_CTRLZ_URL.pathname)camouCtrlzReturn();
+  if(camouCtrlzState&&location.pathname!==CAMOU_CTRLZ_URL.pathname)camouCtrlzReturn();
 });
 sceneNeedsRender=true;
