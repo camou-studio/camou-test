@@ -4644,6 +4644,15 @@ const frictionFactor = Math.pow(
   CONFIG.friction,
   frameDelta / 16.67
 );
+  // ctrlz besitzt waehrend des Fluges exklusiv die Kamera.
+  // Keine Navigation, Zoom-Updates oder zweite Animationsschleife.
+  if (camouCtrlzState) {
+    camouCtrlzTick(now);
+    renderer.render(scene, camera);
+    sceneNeedsRender = false;
+    return;
+  }
+
   if (camouWorldFlight) camouUpdateWorldFlight(now);
 
   /* NAVIGATION – DREI PHASEN */
@@ -8731,6 +8740,11 @@ function camouCtrlzStart(event){
   event?.preventDefault?.();
   if(camouCtrlzState||camouWorldFlight||camouWorldMode!=='camou')return;
   const moon=camouCtrlzCreateMoon();
+  // Bestehende Himmelskoerper behalten beim Kameraflug ihre Weltposition.
+  // Three.js attach() erhaelt die aktuelle Welttransformation.
+  camera.updateMatrixWorld(true);
+  scene.attach(camouSun);
+  scene.attach(camouPlanet);
   camouCtrlzPreviousUrl=location.href;
   camouCtrlzState={phase:'out',start:performance.now(),
     fromCamera:camera.position.clone(),fromQuaternion:camera.quaternion.clone(),
@@ -8849,12 +8863,11 @@ for(const [id,delta] of [['zoom-in',-.7],['zoom-out',.7],['zoom-reset',0]]){
 // Phase 1: herauszoomen. Phase 2: um die Kugel auf die Rueckseite.
 // Phase 3: Mond entdecken. Phase 4: direkt auf dem Mond landen.
 function camouCtrlzTick(now){
-  requestAnimationFrame(camouCtrlzTick);
   const s=camouCtrlzState;if(!s)return;
   const moon=camouCtrlzMoon;
   const duration=camouCtrlzReduced?400:2200;
   const u=camouCtrlzEase((now-s.start)/duration);
-  const orbitRadius=17;
+  const orbitRadius=Math.max(17,s.fromCamera.length()+5);
   if(s.phase==='out'){
     camera.position.copy(s.fromCamera).lerp(new THREE.Vector3(0,0,orbitRadius),u);
     camera.quaternion.copy(s.fromQuaternion).slerp(new THREE.Quaternion(),u);
@@ -8895,6 +8908,9 @@ function camouCtrlzTick(now){
     if(u>=1){
       moon.visible=false;
       camera.position.copy(s.fromCamera);camera.quaternion.copy(s.fromQuaternion);
+      camera.updateMatrixWorld(true);
+      camera.attach(camouSun);
+      camera.attach(camouPlanet);
       globeGroup.position.copy(s.fromGlobePosition);
       globeGroup.scale.copy(s.fromGlobeScale);
       rotationX=s.fromRotationX;rotationY=s.fromRotationY;currentZoom=s.fromZoom;
@@ -8907,7 +8923,6 @@ function camouCtrlzTick(now){
   }
   camera.updateMatrixWorld(true);sceneNeedsRender=true;
 }
-requestAnimationFrame(camouCtrlzTick);
 window.addEventListener('popstate',()=>{
   if(camouCtrlzState&&location.pathname!==CAMOU_CTRLZ_URL.pathname)camouCtrlzReturn();
 });
