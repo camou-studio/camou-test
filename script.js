@@ -8645,24 +8645,28 @@ if (
 // ENDE CAMOU / YOUTUBE VIDEO-FENSTER
 // ============================================================
 
-/* =========================================
-   CTRLZ / NEUER MOND-ZUGANG AUF DER HAUPTKUGEL
-   Separater Unterordner: ./ctrlz/
-========================================= */
+/* ============================================================
+   CTRLZ / NAHTLOSER MONDFLUG (VARIANTE B)
+   Start: exakt die aktuell sichtbare camOu-Ansicht.
+   Kein Seitenwechsel waehrend des Fluges. Die URL wird erst
+   nach Ankunft auf /ctrlz/ gesetzt (History API).
+============================================================ */
+
+const CAMOU_CTRLZ_URL = new URL('./ctrlz/', import.meta.url);
 const CAMOU_CTRLZ_PLACE = { lon: 168, lat: 39, tiltR: 7 * RAD };
-const camouCtrlzCanvas = document.createElement("canvas");
+const camouCtrlzCanvas = document.createElement('canvas');
 camouCtrlzCanvas.width = CAMOU_V2_W;
 camouCtrlzCanvas.height = CAMOU_V2_H;
-const camouCtrlzCtx = camouCtrlzCanvas.getContext("2d");
+const camouCtrlzCtx = camouCtrlzCanvas.getContext('2d');
 camouCtrlzCtx.translate(CAMOU_V2_W / 2, CAMOU_V2_H / 2);
-camouCtrlzCtx.textAlign = "center";
-camouCtrlzCtx.textBaseline = "middle";
-camouCtrlzCtx.shadowColor = "rgba(0,0,0,.55)";
+camouCtrlzCtx.textAlign = 'center';
+camouCtrlzCtx.textBaseline = 'middle';
+camouCtrlzCtx.shadowColor = 'rgba(0,0,0,.55)';
 camouCtrlzCtx.shadowBlur = 13;
-camouCtrlzCtx.fillStyle = "#FCFCFC";
+camouCtrlzCtx.fillStyle = '#FCFCFC';
 camouCtrlzCtx.font = "500 37px 'DM Mono', monospace";
-camouCtrlzCtx.fillText("ctrlz  ↗", 0, 0);
-camouCtrlzCtx.strokeStyle = "#C0C47A";
+camouCtrlzCtx.fillText('ctrlz  ↗', 0, 0);
+camouCtrlzCtx.strokeStyle = '#C0C47A';
 camouCtrlzCtx.lineWidth = 2;
 camouCtrlzCtx.beginPath();
 camouCtrlzCtx.moveTo(-105, 28);
@@ -8679,24 +8683,218 @@ camouCtrlzMesh.renderOrder = 4;
 camouCtrlzMesh.userData.sectionIndex = 7;
 globeGroup.add(camouCtrlzMesh);
 CAMOU_V2_MESHES[7] = camouCtrlzMesh;
+
+let camouCtrlzState = null;
+let camouCtrlzBodies = null;
+let camouCtrlzPreviousUrl = null;
+const camouCtrlzEase = t => smooth(clamp(t, 0, 1));
+const camouCtrlzReduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Ein transparentes Eingabe-Layer verhindert waehrend des Fluges,
+// dass die bestehende Kugelsteuerung mit der Kamerafahrt konkurriert.
+const camouCtrlzOverlay = document.createElement('div');
+camouCtrlzOverlay.setAttribute('aria-live', 'polite');
+Object.assign(camouCtrlzOverlay.style, {
+  position: 'fixed', inset: '0', zIndex: '75', display: 'none',
+  pointerEvents: 'auto', fontFamily: 'Manrope, Arial, sans-serif'
+});
+const camouCtrlzPanel = document.createElement('section');
+camouCtrlzPanel.setAttribute('aria-label', 'ctrlz Single');
+Object.assign(camouCtrlzPanel.style, {
+  position: 'absolute', left: '50%', bottom: 'max(28px, 8vh)',
+  transform: 'translateX(-50%)', width: 'min(88vw, 450px)',
+  textAlign: 'center', padding: '18px 22px',
+  color: '#26565D', background: 'rgba(252,252,252,.87)',
+  border: '1px solid rgba(38,86,93,.23)', borderRadius: '12px',
+  boxShadow: '0 10px 35px rgba(30,40,45,.12)', display: 'none'
+});
+camouCtrlzPanel.innerHTML = '<div style="font-size:11px;letter-spacing:.24em">SINGLE / NEU</div>' +
+  '<h1 style="font-weight:300;font-size:clamp(38px,7vw,65px);margin:8px 0">ctrlz</h1>' +
+  '<p style="font-size:13px;margin:0 0 15px">Die neue Single. Streaming-Link folgt.</p>';
+const camouCtrlzBack = document.createElement('button');
+camouCtrlzBack.type = 'button';
+camouCtrlzBack.textContent = '← ZURÜCK ZU camOu';
+Object.assign(camouCtrlzBack.style, {
+  position: 'absolute', left: 'max(18px, 3vw)', top: 'max(82px, 12vh)',
+  border: '1px solid #B8C3C5', background: 'rgba(252,252,252,.92)',
+  color: '#26565D', padding: '12px 15px', borderRadius: '5px',
+  cursor: 'pointer', font: '500 12px Manrope, Arial, sans-serif'
+});
+camouCtrlzOverlay.append(camouCtrlzBack, camouCtrlzPanel);
+document.body.appendChild(camouCtrlzOverlay);
+camouCtrlzBack.addEventListener('click', camouCtrlzReturn);
+
+function camouCtrlzCreateBodies() {
+  if (camouCtrlzBodies) return camouCtrlzBodies;
+  const system = new THREE.Group();
+  system.position.set(8.8, 0, -4.2);
+  const planet = new THREE.Mesh(
+    new THREE.SphereGeometry(CONFIG.radius, mobile ? 56 : 96, mobile ? 40 : 64),
+    new THREE.MeshStandardMaterial({ map: camouCreateRockyWorldTexture(), roughness: .9 })
+  );
+  system.add(planet);
+  const orbit = new THREE.Group();
+  system.add(orbit);
+  const moonCanvas = document.createElement('canvas');
+  moonCanvas.width = 512; moonCanvas.height = 256;
+  const g = moonCanvas.getContext('2d');
+  g.fillStyle = '#869EA1'; g.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 220; i++) {
+    const x = (i * 197.3) % 512, y = (i * 89.7) % 256;
+    const r = 2 + (i * 13 % 35);
+    g.fillStyle = i % 3 ? 'rgba(42,74,83,.13)' : 'rgba(250,247,230,.16)';
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  const moonTexture = new THREE.CanvasTexture(moonCanvas);
+  moonTexture.colorSpace = THREE.SRGBColorSpace;
+  const moon = new THREE.Mesh(
+    new THREE.SphereGeometry(1.05, mobile ? 48 : 80, mobile ? 32 : 56),
+    new THREE.MeshStandardMaterial({ map: moonTexture, roughness: .92 })
+  );
+  // Exakt hinter dem Planeten bezogen auf die Ausgangsrichtung.
+  moon.position.set(0, 0, -5.7);
+  orbit.add(moon);
+  system.visible = false;
+  scene.add(system);
+  camouCtrlzBodies = {system, planet, orbit, moon};
+  return camouCtrlzBodies;
+}
+
+function camouCtrlzStart(event) {
+  event?.preventDefault?.();
+  if (camouCtrlzState || camouWorldFlight || camouWorldMode !== 'camou') return;
+  const bodies = camouCtrlzCreateBodies();
+  camouCtrlzPreviousUrl = location.href;
+  // Exakte aktuelle Ansicht speichern, inklusive Zoom, Rotation und Kamera.
+  camouCtrlzState = {
+    phase: 'out', started: performance.now(),
+    fromCamera: camera.position.clone(), fromQuaternion: camera.quaternion.clone(),
+    fromZoom: currentZoom, fromGlobePosition: globeGroup.position.clone(),
+    fromGlobeScale: globeGroup.scale.clone(),
+    fromMenu: menuAnimating, fromAmbient: camouSoundscapeMode
+  };
+  menuAnimating = false;
+  camouNavPhase = 'idle';
+  velocityX = 0; velocityY = 0;
+  isDragging = false;
+  pointers.clear(); pointerStart = null;
+  stage.classList.remove('dragging');
+  if (!homeVideo.paused) homeVideo.pause();
+  camouPauseBothAmbientLoops();
+  camouCtrlzOverlay.style.display = 'block';
+  camouCtrlzPanel.style.display = 'none';
+  camouCtrlzBack.textContent = '← ZURÜCK ZU camOu';
+  bodies.system.visible = false;
+  bodies.orbit.rotation.y = 0;
+  sceneNeedsRender = true;
+}
+
+function camouCtrlzReturn() {
+  const state = camouCtrlzState;
+  if (!state) return;
+  // Rueckkehr ohne Sprung: Gegenrichtung der Kamerafahrt.
+  state.phase = 'return';
+  state.started = performance.now();
+  state.returnCamera = camera.position.clone();
+  state.returnQuaternion = camera.quaternion.clone();
+  state.returnGlobePosition = globeGroup.position.clone();
+  state.returnGlobeScale = globeGroup.scale.clone();
+  camouCtrlzPanel.style.display = 'none';
+  sceneNeedsRender = true;
+}
+
 const camouCtrlzOriginalClick = handleGlobeClick;
 handleGlobeClick = function(event) {
-  if (camouWorldMode === "camou" && !camouWorldFlight) {
+  if (!camouCtrlzState && camouWorldMode === 'camou' && !camouWorldFlight) {
     const point = texturePoint(event);
     if (point?.index === 7 && Math.abs(point.x) < 145 && Math.abs(point.y) < 65) {
-      window.location.assign(new URL("./ctrlz/", import.meta.url).href);
+      camouCtrlzStart(event);
       return;
     }
   }
-  camouCtrlzOriginalClick(event);
+  if (!camouCtrlzState) camouCtrlzOriginalClick(event);
 };
-const camouCtrlzNav = document.querySelector(".navigation");
-if (camouCtrlzNav && !camouCtrlzNav.querySelector(".camou-ctrlz-link")) {
-  const link = document.createElement("a");
-  link.className = "nav-link camou-ctrlz-link";
-  link.href = new URL("./ctrlz/", import.meta.url).href;
-  link.textContent = "ctrlz";
-  link.setAttribute("aria-label", "ctrlz: neue Single-Welt entdecken");
+const camouCtrlzNav = document.querySelector('.navigation');
+if (camouCtrlzNav && !camouCtrlzNav.querySelector('.camou-ctrlz-link')) {
+  const link = document.createElement('a');
+  link.className = 'nav-link camou-ctrlz-link';
+  link.href = CAMOU_CTRLZ_URL.href;
+  link.textContent = 'ctrlz';
+  link.setAttribute('aria-label', 'ctrlz: neue Single-Welt entdecken');
+  link.addEventListener('click', camouCtrlzStart);
   camouCtrlzNav.appendChild(link);
 }
+
+// Die Haupt-Renderloop bleibt erhalten. Dieser kleine Ticker setzt nur
+// Kameraziele und fordert bei Bewegung einen Renderframe an.
+function camouCtrlzTick(now) {
+  requestAnimationFrame(camouCtrlzTick);
+  const s = camouCtrlzState;
+  if (!s) return;
+  const b = camouCtrlzBodies;
+  const elapsed = now - s.started;
+  const phaseDuration = camouCtrlzReduced ? 400 : 1350;
+  const t = camouCtrlzEase(elapsed / phaseDuration);
+  const target = new THREE.Vector3();
+  if (s.phase === 'out') {
+    // Zu Beginn ist kein einziger Frame anders als die angeklickte Ansicht.
+    camera.position.copy(s.fromCamera).lerp(new THREE.Vector3(0, 0, 17), t);
+    camera.quaternion.copy(s.fromQuaternion).slerp(new THREE.Quaternion(), t);
+    if (t >= 1) {
+      b.system.visible = true;
+      s.phase = 'perspective'; s.started = now;
+    }
+  } else if (s.phase === 'perspective') {
+    // Neuer Blickwinkel: der Mond taucht hinter dem Projektplaneten auf.
+    const from = new THREE.Vector3(0, 0, 17);
+    const to = new THREE.Vector3(12.0, 3.0, 15.5);
+    camera.position.copy(from).lerp(to, t);
+    target.set(8.8, 0, -4.2);
+    const look = new THREE.Matrix4().lookAt(camera.position, target, camera.up);
+    camera.quaternion.setFromRotationMatrix(look);
+    b.orbit.rotation.y = .98 * t;
+    if (t >= 1) { s.phase = 'approach'; s.started = now; }
+  } else if (s.phase === 'approach') {
+    b.orbit.rotation.y = .98 + .18 * t;
+    b.moon.getWorldPosition(target);
+    const from = new THREE.Vector3(12.0, 3.0, 15.5);
+    const to = target.clone().add(new THREE.Vector3(0.4, .8, 4.8));
+    camera.position.copy(from).lerp(to, t);
+    const focus = new THREE.Vector3(8.8, 0, -4.2).lerp(target, t);
+    camera.lookAt(focus);
+    if (t >= 1) {
+      s.phase = 'arrived';
+      camouCtrlzPanel.style.display = 'block';
+      // Nur die Adresse wechseln, ohne eine neue Szene zu laden.
+      history.pushState({camouCtrlz:true}, '', CAMOU_CTRLZ_URL.pathname);
+    }
+  } else if (s.phase === 'arrived') {
+    b.moon.rotation.y += .0018;
+  } else if (s.phase === 'return') {
+    camera.position.copy(s.returnCamera).lerp(s.fromCamera, t);
+    camera.quaternion.copy(s.returnQuaternion).slerp(s.fromQuaternion, t);
+    if (t >= 1) {
+      b.system.visible = false;
+      camera.position.copy(s.fromCamera);
+      camera.quaternion.copy(s.fromQuaternion);
+      globeGroup.position.copy(s.fromGlobePosition);
+      globeGroup.scale.copy(s.fromGlobeScale);
+      currentZoom = s.fromZoom;
+      camouCtrlzState = null;
+      camouCtrlzOverlay.style.display = 'none';
+      if (location.pathname === CAMOU_CTRLZ_URL.pathname) {
+        history.replaceState(null, '', camouCtrlzPreviousUrl);
+      }
+      camouPlaySelectedAmbientIfPossible();
+    }
+  }
+  camera.updateMatrixWorld(true);
+  sceneNeedsRender = true;
+}
+requestAnimationFrame(camouCtrlzTick);
+window.addEventListener('popstate', () => {
+  if (camouCtrlzState && location.pathname !== CAMOU_CTRLZ_URL.pathname) {
+    camouCtrlzReturn();
+  }
+});
 sceneNeedsRender = true;
