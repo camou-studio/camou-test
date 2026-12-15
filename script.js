@@ -8687,6 +8687,7 @@ const camouCtrlzMoonHome=new THREE.Vector3(0,0,-10.5);
 const camouCtrlzAxisX=new THREE.Vector3(1,0,0);
 const camouCtrlzAxisY=new THREE.Vector3(0,1,0);
 const camouCtrlzStep=new THREE.Quaternion();
+const camouCtrlzRollAxis=new THREE.Vector3();
 const camouCtrlzTarget=new THREE.Vector3();
 let camouCtrlzState=null,camouCtrlzMoon=null;
 let camouCtrlzPreviousUrl='';
@@ -9133,7 +9134,15 @@ renderer.domElement.addEventListener('pointerdown',e=>{
   if(camouCtrlzState.phase!=='arrived'||camouCtrlzVideoOpen)return;
   renderer.domElement.setPointerCapture(e.pointerId);
   camouCtrlzTouches.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  camouCtrlzTapStart={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+  camouCtrlzTapStart=camouCtrlzTouches.size===1
+    ? {id:e.pointerId,x:e.clientX,y:e.clientY,moved:false} : null;
+  camouCtrlzState.pinchDistance=0;
+  camouCtrlzState.pinchAngle=null;
+  if(camouCtrlzTouches.size===2){
+    const [a,b]=camouCtrlzTouches.values();
+    camouCtrlzState.pinchDistance=Math.hypot(b.x-a.x,b.y-a.y);
+    camouCtrlzState.pinchAngle=Math.atan2(b.y-a.y,b.x-a.x);
+  }
   camouCtrlzInertiaX=camouCtrlzInertiaY=0;
 },true);
 renderer.domElement.addEventListener('pointermove',e=>{
@@ -9150,11 +9159,25 @@ renderer.domElement.addEventListener('pointermove',e=>{
     camouCtrlzInertiaX=dx*.005;camouCtrlzInertiaY=dy*.005;
   }else if(camouCtrlzTouches.size===2){
     const pts=[...camouCtrlzTouches.values()];
-    const dist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
-    if(camouCtrlzState.pinchDistance){
-      camouCtrlzState.moonDistance=clamp(camouCtrlzState.moonDistance*camouCtrlzState.pinchDistance/dist,2.8,9);
+    const vx=pts[1].x-pts[0].x, vy=pts[1].y-pts[0].y;
+    const dist=Math.hypot(vx,vy);
+    const angle=Math.atan2(vy,vx);
+    const state=camouCtrlzState;
+    if(dist>2 && state.pinchDistance>2){
+      state.moonDistance=clamp(state.moonDistance*state.pinchDistance/dist,2.8,9);
+      if(state.pinchAngle!=null){
+        const raw=angle-state.pinchAngle;
+        const delta=Math.atan2(Math.sin(raw),Math.cos(raw));
+        // Rotate around the actual camera-facing axis, not the camera itself.
+        camouCtrlzRollAxis.set(0,0,1).applyQuaternion(camera.quaternion).normalize();
+        camouCtrlzStep.setFromAxisAngle(camouCtrlzRollAxis,-delta);
+        camouCtrlzMoon.quaternion.premultiply(camouCtrlzStep).normalize();
+      }
     }
-    camouCtrlzState.pinchDistance=dist;
+    state.pinchDistance=dist;
+    state.pinchAngle=angle;
+    camouCtrlzInertiaX=camouCtrlzInertiaY=0;
+    sceneNeedsRender=true;
   }
 },true);
 for(const type of ['pointerup','pointercancel','lostpointercapture']){
@@ -9169,6 +9192,7 @@ for(const type of ['pointerup','pointercancel','lostpointercapture']){
     if(camouCtrlzTapStart?.id===e.pointerId)camouCtrlzTapStart=null;
     camouCtrlzTouches.delete(e.pointerId);
     camouCtrlzState.pinchDistance=0;
+    camouCtrlzState.pinchAngle=null;
   },true);
 }
 stage.addEventListener('wheel',e=>{
