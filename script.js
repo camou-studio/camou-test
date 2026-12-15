@@ -8818,9 +8818,13 @@ function camouCtrlzSetBloom(amount,now=0){
     // Geschlossene Knospe wird zur grossen offenen Blume.
     pivot.rotation.x=1.27-eased*1.18;
     pivot.rotation.y=(i%2?1:-1)*(.13+eased*.09);
-    if(eased>.99){pivot.rotation.x+=.018*Math.sin(now*.0009+i*.85);}
+    // Kleine permanente Bewegung der Blaetter, auch nach der Oeffnung.
+    // In der Knospe bleibt sie zurueckhaltend.
+    const breathe=.018+.038*eased;
+    pivot.rotation.x+=breathe*Math.sin(now*.00115+i*.78);
+    pivot.rotation.y+=.022*eased*Math.cos(now*.00085+i*1.17);
   });
-  if(camouCtrlzKeyTop)camouCtrlzKeyTop.position.z=.53+.10*eased;
+  if(camouCtrlzKeyTop)camouCtrlzKeyTop.position.z=.53+.10*eased+(.012*eased*Math.sin(now*.0011));
 }
 
 const camouCtrlzOverlay=document.createElement('div');
@@ -9001,7 +9005,7 @@ function camouCtrlzTick(now){
     camouCtrlzRecordPose(s, (1+u)/4);
     if(u>=1){s.phase='reveal';s.start=now;}
   }else if(s.phase==='reveal'){
-    camouCtrlzSetBloom(.14*u,now);
+    camouCtrlzSetBloom(.04*u,now);
     // Erst nach dem Umlauf wendet sich der Blick dem Mond zu.
     const start=new THREE.Vector3(orbitRadius*Math.sin(2.75),0,orbitRadius*Math.cos(2.75));
     const end=new THREE.Vector3(5.5,2.3,-13.2);
@@ -9010,7 +9014,7 @@ function camouCtrlzTick(now){
     camouCtrlzRecordPose(s, (2+u)/4);
     if(u>=1){s.phase='approach';s.start=now;}
   }else if(s.phase==='approach'){
-    camouCtrlzSetBloom(.14+.86*u,now);
+    camouCtrlzSetBloom(.04+.26*u,now);
     const start=new THREE.Vector3(5.5,2.3,-13.2);
     const end=camouCtrlzMoonHome.clone().add(new THREE.Vector3(0,.18,4.1));
     camera.position.copy(start).lerp(end,u);
@@ -9020,7 +9024,10 @@ function camouCtrlzTick(now){
       history.pushState({camouCtrlz:true},'',CAMOU_CTRLZ_URL.pathname);
     }
   }else if(s.phase==='arrived'){
-    camouCtrlzSetBloom(1,now);
+    // Die eigentliche Bluetenoeffnung beginnt erst NACH der Ankunft.
+    const bloomElapsed=Math.max(0,now-s.start);
+    const bloomProgress=camouCtrlzReduced ? 1 : camouCtrlzEase(bloomElapsed/4200);
+    camouCtrlzSetBloom(.30+.70*bloomProgress,now);
     camera.position.lerp(camouCtrlzTarget.copy(camouCtrlzMoonHome).add(
       new THREE.Vector3(0,.18,s.moonDistance)),.16);
     camera.lookAt(camouCtrlzMoonHome);
@@ -9036,13 +9043,13 @@ function camouCtrlzTick(now){
       const last=s.flightPath[s.flightPath.length-1];
       camera.position.copy(s.returnCamera).lerp(last.position,blend);
       camera.quaternion.copy(s.returnQuaternion).slerp(last.quaternion,blend);
-      camouCtrlzSetBloom(1,now);
+      camouCtrlzSetBloom(camouCtrlzBloom,now);
     }else{
       // Exakt dieselbe Route wie beim Hinflug, aber zeitlich rueckwaerts.
       const reverseElapsed=elapsed-s.returnBlendDuration;
       const reverseProgress=1-clamp(reverseElapsed/s.returnDuration,0,1);
       camouCtrlzApplyPose(s,reverseProgress);
-      camouCtrlzSetBloom(clamp((reverseProgress-.5)*2,0,1),now);
+      camouCtrlzSetBloom(clamp((reverseProgress-.75)/.25*.30,0,.30),now);
     }
     if(elapsed>=s.returnBlendDuration+s.returnDuration){
       moon.visible=false;
