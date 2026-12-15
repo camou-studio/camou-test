@@ -8740,6 +8740,18 @@ function camouCtrlzStart(event){
   event?.preventDefault?.();
   if(camouCtrlzState||camouWorldFlight||camouWorldMode!=='camou')return;
   const moon=camouCtrlzCreateMoon();
+  // Alle anderen Inhaltsgruppen beim Perspektivflug ausblenden.
+  // Ihre bisherigen Sichtbarkeitswerte werden beim Rueckflug wiederhergestellt.
+  const camouCtrlzHiddenObjects = [
+    camouSecondPlanetGroup,
+    ...CAMOU_V2_MESHES.slice(0, 7),
+    camouTracksOverlay.mesh,
+    camouCountdownOverlay.mesh
+  ].filter(Boolean);
+  const camouCtrlzVisibility = camouCtrlzHiddenObjects.map(object => ({
+    object, visible: object.visible
+  }));
+  camouCtrlzHiddenObjects.forEach(object => { object.visible = false; });
   // Bestehende Himmelskoerper behalten beim Kameraflug ihre Weltposition.
   // Three.js attach() erhaelt die aktuelle Welttransformation.
   camera.updateMatrixWorld(true);
@@ -8750,6 +8762,7 @@ function camouCtrlzStart(event){
     fromCamera:camera.position.clone(),fromQuaternion:camera.quaternion.clone(),
     fromRotationX:rotationX,fromRotationY:rotationY,fromZoom:currentZoom,
     fromGlobePosition:globeGroup.position.clone(),fromGlobeScale:globeGroup.scale.clone(),
+    hiddenVisibility:camouCtrlzVisibility,
     moonDistance:4.1};
   menuAnimating=false;camouNavPhase='idle';velocityX=velocityY=0;
   isDragging=false;pointers.clear();pointerStart=null;
@@ -8914,6 +8927,9 @@ function camouCtrlzTick(now){
       globeGroup.position.copy(s.fromGlobePosition);
       globeGroup.scale.copy(s.fromGlobeScale);
       rotationX=s.fromRotationX;rotationY=s.fromRotationY;currentZoom=s.fromZoom;
+      // Erst nach der Rueckkehr alle urspruenglichen Objekte einblenden.
+      // Keine losgeloesten Kompass-, Uhr- oder Projektplanet-Elemente.
+      s.hiddenVisibility.forEach(({object,visible}) => { object.visible=visible; });
       camouCtrlzState=null;camouCtrlzOverlay.style.display='none';
       if(location.pathname===CAMOU_CTRLZ_URL.pathname){
         history.replaceState(null,'',camouCtrlzPreviousUrl);
