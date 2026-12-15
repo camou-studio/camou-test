@@ -8889,7 +8889,7 @@ function camouCtrlzSetBloom(amount,now=0){
   camouCtrlzPetals.forEach(item=>{
     const spread=camouCtrlzBloomSmooth((phase-item.delay)/(.48-item.layer*.035));
     const breathe=phase>.999?.009*Math.sin(now*.0011+item.seed):0;
-    const p=clamp(spread+breathe,0,1);
+    const p=phase>=.999 ? 1 : clamp(spread,0,1);
     // Nach der Oeffnung eine feste, vollstaendige Geometrie verwenden.
     // Das verhindert, dass dynamische Vertexdaten beim Zoom verschwinden.
     if(p>=.999){
@@ -8909,7 +8909,7 @@ function camouCtrlzSetBloom(amount,now=0){
     // frustumCulled=false sichert die Sichtbarkeit bei allen Zoomstufen.
     // In der Knospe stehen alle Blaetter aufrecht, erst beim Oeffnen faechern sie aus.
     item.pivot.rotation.x=(1-p)*.06+p*(.24+item.layer*.11);
-    item.pivot.rotation.y=.055*Math.sin(item.seed)*p;
+    item.pivot.rotation.y=.055*Math.sin(item.seed)*p+breathe;
     item.pivot.position.z=(-.08+item.layer*.09)+p*.07;
   });
   const pollen=camouCtrlzBloomSmooth((phase-.68)/.18);
@@ -9021,7 +9021,7 @@ function camouCtrlzStart(event){
     fromRotationX:rotationX,fromRotationY:rotationY,fromZoom:currentZoom,
     fromGlobePosition:globeGroup.position.clone(),fromGlobeScale:globeGroup.scale.clone(),
     hiddenVisibility:camouCtrlzVisibility, sunLocal, planetLocal,
-    flightPath:[], moonDistance:4.1};
+    flightPath:[], moonDistance:4.1, fromFov:camera.fov};
   camouCtrlzRecordPose(camouCtrlzState, 0);
   menuAnimating=false;camouNavPhase='idle';velocityX=velocityY=0;
   isDragging=false;pointers.clear();pointerStart=null;
@@ -9039,6 +9039,7 @@ function camouCtrlzReturn(){
   s.phase='return';s.start=performance.now();
   s.returnBloom=camouCtrlzBloom;
   s.returnCamera=camera.position.clone();
+  s.returnFov=camera.fov;
   s.returnQuaternion=camera.quaternion.clone();
   // Vom aktuell gezoomten/gedrehten Mond zur letzten Hinflugpose ueberblenden.
   s.returnDuration=(camouCtrlzReduced?400:2200)*4;
@@ -9193,8 +9194,15 @@ function camouCtrlzTick(now){
     const bloomElapsed=Math.max(0,now-s.start);
     const bloomProgress=camouCtrlzReduced ? 1 : camouCtrlzEase(bloomElapsed/camouCtrlzBloomDuration);
     camouCtrlzSetBloom(bloomProgress,now);
+    // Keep the camera outside the main globe (radius 3.2, centre near 0).
+    // At distance 9 the old camera was at z=-1.5, inside the globe.
+    const safeDistance=Math.min(s.moonDistance,6.2);
+    const targetFov=THREE.MathUtils.radToDeg(2*Math.atan(
+      Math.tan(THREE.MathUtils.degToRad(s.fromFov/2))*s.moonDistance/safeDistance));
     camera.position.lerp(camouCtrlzTarget.copy(camouCtrlzMoonHome).add(
-      new THREE.Vector3(0,.18,s.moonDistance)),.16);
+      new THREE.Vector3(0,.18,safeDistance)),.16);
+    camera.fov+=(targetFov-camera.fov)*.16;
+    camera.updateProjectionMatrix();
     camera.lookAt(camouCtrlzMoonHome);
     if(Math.abs(camouCtrlzInertiaX)+Math.abs(camouCtrlzInertiaY)>.00002){
       camouCtrlzRotate(camouCtrlzInertiaX,camouCtrlzInertiaY);
@@ -9208,17 +9216,21 @@ function camouCtrlzTick(now){
       const last=s.flightPath[s.flightPath.length-1];
       camera.position.copy(s.returnCamera).lerp(last.position,blend);
       camera.quaternion.copy(s.returnQuaternion).slerp(last.quaternion,blend);
+      camera.fov=THREE.MathUtils.lerp(s.returnFov,s.fromFov,blend);
+      camera.updateProjectionMatrix();
       camouCtrlzSetBloom((1-blend)*s.returnBloom,now);
     }else{
       // Exakt dieselbe Route wie beim Hinflug, aber zeitlich rueckwaerts.
       const reverseElapsed=elapsed-s.returnBlendDuration;
       const reverseProgress=1-clamp(reverseElapsed/s.returnDuration,0,1);
+      camera.fov=s.fromFov;camera.updateProjectionMatrix();
       camouCtrlzApplyPose(s,reverseProgress);
       camouCtrlzSetBloom(0,now);
     }
     if(elapsed>=s.returnBlendDuration+s.returnDuration){
       moon.visible=false;
       camera.position.copy(s.fromCamera);camera.quaternion.copy(s.fromQuaternion);
+      camera.fov=s.fromFov;camera.updateProjectionMatrix();
       camera.updateMatrixWorld(true);
       camera.attach(camouSun);
       camera.attach(camouPlanet);
