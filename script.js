@@ -8721,13 +8721,14 @@ function camouCtrlzApplyPose(s, progress) {
 }
 
 
-// CTRLZ / COSMIC BLOOM V9: organische, mehrlagige Bluete mit Tastenkappen-Stempel.
-// Die bestehende Kamerafahrt und die Rueckflugroute bleiben unveraendert.
+// CTRLZ / COSMIC BLOOM V10: geschlossene Knospe, botanische Bluete.
+// Flug und Rueckflug bleiben unveraendert. Keine Taste und keine Staubfaeden vor der Oeffnung.
 let camouCtrlzPetals=[];
 let camouCtrlzStamens=[];
 let camouCtrlzKeyTop=null;
 let camouCtrlzBloom=0;
-const camouCtrlzBloomDuration=8000;
+const camouCtrlzBloomDuration=9000;
+const camouCtrlzBloomSmooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 function camouCtrlzRoundedShape(w,h,r){
   const s=new THREE.Shape(),x=-w/2,y=-h/2;
   s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);
@@ -8735,149 +8736,142 @@ function camouCtrlzRoundedShape(w,h,r){
   s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);
   s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s;
 }
-// Gewoelbte, asymmetrische Blattoberflaeche mit weichen Farbabstufungen.
-function camouCtrlzCreatePetalGeometry(length,width,baseColor,tipColor,seed){
-  const pos=[],cols=[],uv=[],indices=[];
-  const rows=36,steps=18;
-  const c0=new THREE.Color(baseColor),c1=new THREE.Color(tipColor);
-  const shade=new THREE.Color();
+// Blatt mit zwei echten Geometriezustaenden: geschlossene Knospe und offene Blume.
+// Jeder Vertex wird pro Frame zwischen beiden Formen interpoliert.
+function camouCtrlzMakePetal(length,width,layer,index,base,tip){
+  const rows=28,cols=14,closed=[],opened=[],colors=[],indices=[];
+  const c0=new THREE.Color(base),c1=new THREE.Color(tip),shade=new THREE.Color();
+  const seed=index*1.37+layer*2.41;
   for(let i=0;i<=rows;i++){
     const t=i/rows;
-    const envelope=Math.pow(Math.sin(Math.PI*Math.pow(t,.85)),.70);
-    const breadth=width*envelope*(.82+.18*t);
-    for(let j=0;j<=steps;j++){
-      const v=j/steps*2-1;
-      const skew=.12*Math.sin(t*4.2+seed)*t*t;
-      const x=v*breadth+skew;
+    const envelope=Math.pow(Math.sin(Math.PI*Math.pow(t,.92)),.76);
+    for(let j=0;j<=cols;j++){
+      const v=j/cols*2-1;
+      const irregular=1+.07*Math.sin(5*t+seed)+.04*Math.sin(11*t+v*2+seed);
+      const asym=.07*Math.sin(seed+t*5)*t;
+      // Knospe: Blatt steigt entlang der z-Achse nach oben und umschliesst die Mitte.
+      // Die Blattspitzen neigen sich zur Mittelachse.
+      const budRadius=(.14+.18*Math.sin(Math.PI*t))*(1-.54*t);
+      const budAngle=v*.48*envelope;
+      closed.push(budRadius*Math.sin(budAngle)+asym*.18,
+                  budRadius*Math.cos(budAngle)-.16,
+                  -.15+length*.94*t);
+      // Offen: duennes, unregelmaessiges Blatt faechert nach aussen auf.
+      const breadth=width*envelope*irregular;
+      const x=v*breadth+asym;
       const y=length*t;
-      // Tiefe, eingerollter Rand und eine deutlich gebogene Blattspitze.
-      const z=.24*Math.sin(Math.PI*t)+.40*t*t-.22*v*v*envelope
-        +.08*Math.sin(2.8*Math.PI*t+seed)*envelope*(1-v*v);
-      pos.push(x,y,z);uv.push(j/steps,t);
-      shade.copy(c0).lerp(c1,Math.pow(t,.8));
-      shade.multiplyScalar(1-.16*Math.pow(Math.abs(v),2)+.09*(1-v*v));
-      cols.push(shade.r,shade.g,shade.b);
-      if(i<rows&&j<steps){const k=i*(steps+1)+j;
-        indices.push(k,k+1,k+steps+1,k+1,k+steps+2,k+steps+1);
-      }
+      const z=.14*Math.sin(Math.PI*t)-.16*v*v*envelope+.19*t*t
+          +.055*Math.sin(8*t+seed+v*3)*envelope;
+      opened.push(x,y,z);
+      shade.copy(c0).lerp(c1,Math.pow(t,.86));
+      shade.multiplyScalar(.94+.055*Math.sin(t*15+v*4+seed));
+      colors.push(shade.r,shade.g,shade.b);
+      if(i<rows&&j<cols){const k=i*(cols+1)+j;
+        indices.push(k,k+1,k+cols+1,k+1,k+cols+2,k+cols+1);}
     }
   }
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
-  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-  g.setIndex(indices);g.computeVertexNormals();return g;
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(closed.slice(),3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  return {geo,closed:new Float32Array(closed),opened:new Float32Array(opened)};
 }
 function camouCtrlzCreateMoon(){
   if(camouCtrlzMoon)return camouCtrlzMoon;
   const moon=new THREE.Group();moon.position.copy(camouCtrlzMoonHome);
-  // Eine zurueckhaltende Kelchschale verankert die Blaetter auch von hinten.
-  const cup=new THREE.Mesh(new THREE.SphereGeometry(.67,32,20),
-    new THREE.MeshPhysicalMaterial({color:0x61225f,roughness:.48,metalness:.07,side:THREE.DoubleSide}));
-  cup.scale.set(1,1,.52);cup.position.z=-.18;moon.add(cup);
+  camouCtrlzPetals=[];camouCtrlzStamens=[];
+  // Schmaler, botanischer Kelch statt der grossen violetten Kugel.
+  const calyx=new THREE.Mesh(new THREE.ConeGeometry(.31,.57,12,2),
+    new THREE.MeshStandardMaterial({color:0x477452,roughness:.94,metalness:0}));
+  calyx.rotation.x=Math.PI/2;calyx.position.z=-.29;moon.add(calyx);
   const palettes=[
-    [0x982c8c,0xff4f9b],[0x862dba,0xff76c4],[0xb42b75,0xffa143],
-    [0x622b9c,0xf663c6],[0xb53669,0xffd062],[0x8a32ac,0xfd6789],
-    [0xf04a67,0xffae55],[0x9133b2,0xff6bcb],[0xb32c8a,0xffcf72]
+    [0x8f2e7c,0xf5a4bf],[0x9b3768,0xffa47c],[0x8b3c9a,0xe4a4dc],
+    [0xa53c73,0xf7c58e],[0x863e91,0xf5b4ce],[0xbd4b70,0xf7b88c]
   ];
-  camouCtrlzPetals=[];
-  // Drei versetzte Lagen statt einer flachen Rosette.
-  const layers=[{count:9,r:.28,length:1.85,width:.85,depth:-.14,delay:0},
-                {count:8,r:.20,length:1.35,width:.64,depth:.06,delay:.20},
-                {count:7,r:.12,length:.92,width:.43,depth:.24,delay:.39}];
+  const layers=[{count:8,length:1.77,width:.70,depth:-.10,delay:.02},
+                {count:7,length:1.33,width:.55,depth:.06,delay:.28},
+                {count:6,length:.93,width:.40,depth:.20,delay:.51}];
   layers.forEach((layer,li)=>{
-    const group=new THREE.Group();moon.add(group);
     for(let i=0;i<layer.count;i++){
-      const angle=2*Math.PI*(i+.35*li)/layer.count;
-      const pivot=new THREE.Group();
-      pivot.rotation.z=-angle;
-      pivot.position.set(layer.r*Math.sin(angle),layer.r*Math.cos(angle),layer.depth);
-      const pair=palettes[(i+li*3)%palettes.length];
-      const mat=new THREE.MeshPhysicalMaterial({vertexColors:true,side:THREE.DoubleSide,
-        metalness:.04,roughness:.37,clearcoat:.72,clearcoatRoughness:.24,
-        transparent:false});
-      const mesh=new THREE.Mesh(camouCtrlzCreatePetalGeometry(
-        layer.length*(.94+.10*Math.sin(i*2.3+li)),
-        layer.width,pair[0],pair[1],i+li*.7),mat);
-      mesh.rotation.z=.06*Math.sin(i*2.7+li);
-      pivot.add(mesh);group.add(pivot);
-      camouCtrlzPetals.push({pivot,layer:li,index:i,angle,baseRadius:layer.r,
-        depth:layer.depth,delay:layer.delay,seed:i*.83+li*1.7});
+      const angle=2*Math.PI*(i+.31*li)/layer.count;
+      const pivot=new THREE.Group();pivot.rotation.z=-angle;
+      pivot.position.z=layer.depth;
+      const pair=palettes[(i+li*2)%palettes.length];
+      const data=camouCtrlzMakePetal(layer.length*(.95+.08*Math.sin(i*2.7)),
+        layer.width,li,i,pair[0],pair[1]);
+      const material=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,
+        roughness:.96,metalness:0,transparent:true,opacity:.94,depthWrite:true});
+      const mesh=new THREE.Mesh(data.geo,material);pivot.add(mesh);moon.add(pivot);
+      camouCtrlzPetals.push({pivot,mesh,closed:data.closed,opened:data.opened,
+        delay:layer.delay,layer:li,index:i,seed:i*.81+li*1.7});
     }
   });
-  // Goldenes Staubblatt-Buendel: jedes Filament ist eine echte 3D-Kurve.
-  camouCtrlzStamens=[];
-  const golds=[0xffd36b,0xffee9b,0xffb84f,0xfff1b5];
-  for(let i=0;i<34;i++){
-    const angle=i*2.399963229728653;
-    const radius=.34+.20*(i%5)/4;
-    const len=.48+.22*((i*7)%9)/8;
-    const group=new THREE.Group();group.rotation.z=angle;
+  // Filigrane, leicht unterschiedliche Staubfaeden um den spaeter sichtbaren Stempel.
+  for(let i=0;i<43;i++){
+    const angle=i*2.3999632297;
+    const reach=.26+.24*((i*7)%13)/12;
+    const height=.37+.25*((i*11)%17)/16;
     const curve=new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0,0,.12),
-      new THREE.Vector3(radius*.38,len*.40,.30),
-      new THREE.Vector3(radius,len,.50+.07*Math.sin(i))
+      new THREE.Vector3(.10*Math.cos(angle),.10*Math.sin(angle),.17),
+      new THREE.Vector3(reach*.65*Math.cos(angle),reach*.65*Math.sin(angle),.36),
+      new THREE.Vector3(reach*Math.cos(angle),reach*Math.sin(angle),height+.22)
     ]);
-    const stem=new THREE.Mesh(new THREE.TubeGeometry(curve,14,.012,5,false),
-      new THREE.MeshStandardMaterial({color:0xf5bd67,emissive:0x422000,
-        emissiveIntensity:.25,roughness:.44,metalness:.25}));
-    group.add(stem);
-    const tip=new THREE.Mesh(new THREE.SphereGeometry(.047+(i%3)*.008,9,7),
-      new THREE.MeshStandardMaterial({color:golds[i%golds.length],
-        emissive:0x9b4c0b,emissiveIntensity:.4,roughness:.3}));
-    tip.position.set(radius,len,.50+.07*Math.sin(i));group.add(tip);
-    moon.add(group);camouCtrlzStamens.push({group,seed:i*.47});
+    const group=new THREE.Group();
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(curve,12,.007,4,false),
+      new THREE.MeshStandardMaterial({color:0xf5c66f,roughness:.88,metalness:0})));
+    const tip=new THREE.Mesh(new THREE.SphereGeometry(.023+(i%4)*.004,7,6),
+      new THREE.MeshStandardMaterial({color:i%3?0xf8df9a:0xf2aa53,roughness:.88}));
+    tip.position.copy(curve.getPoint(1));group.add(tip);moon.add(group);
+    camouCtrlzStamens.push({group,seed:i*.47});
   }
-  // Die Tastenkappe ist ein kleiner Stempel tief in der Bluete, nicht das Hauptmotiv.
-  const key=new THREE.Group();key.position.z=.26;moon.add(key);
-  const keyBody=new THREE.Mesh(
-    new THREE.ExtrudeGeometry(camouCtrlzRoundedShape(.58,.58,.105),{
-      depth:.13,bevelEnabled:true,bevelThickness:.025,bevelSize:.022,
-      bevelSegments:3,curveSegments:8}),
-    new THREE.MeshPhysicalMaterial({color:0x22212c,roughness:.32,metalness:.27,clearcoat:.45})
-  );keyBody.position.z=-.06;key.add(keyBody);
-  const face=document.createElement('canvas');face.width=512;face.height=512;
-  const ctx=face.getContext('2d');
-  ctx.fillStyle='#292833';ctx.fillRect(0,0,512,512);
-  ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillStyle='#fff0d7';ctx.font='600 110px Manrope,Arial,sans-serif';
-  ctx.fillText('ctrlz',256,245);
-  const texture=new THREE.CanvasTexture(face);texture.colorSpace=THREE.SRGBColorSpace;
-  const faceMesh=new THREE.Mesh(new THREE.PlaneGeometry(.52,.52),
+  // Perlmuttfarbener, kleiner Tastenkappen-Stempel tief im Bluetenzentrum.
+  const key=new THREE.Group();key.position.z=.35;moon.add(key);
+  const body=new THREE.Mesh(new THREE.ExtrudeGeometry(camouCtrlzRoundedShape(.39,.39,.075),{
+    depth:.09,bevelEnabled:true,bevelThickness:.018,bevelSize:.018,
+    bevelSegments:3,curveSegments:8}),
+    new THREE.MeshPhysicalMaterial({color:0xf4e7d8,roughness:.74,metalness:0,
+      clearcoat:.12,clearcoatRoughness:.8}));
+  body.position.z=-.06;key.add(body);
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#f4e7d8';ctx.fillRect(0,0,512,512);
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#8b5672';
+  ctx.font='600 106px Manrope,Arial,sans-serif';ctx.fillText('ctrlz',256,257);
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  const face=new THREE.Mesh(new THREE.PlaneGeometry(.355,.355),
     new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
-  faceMesh.position.z=.10;key.add(faceMesh);
-  camouCtrlzKeyTop=key;
+  face.position.z=.06;key.add(face);camouCtrlzKeyTop=key;
   moon.visible=false;scene.add(moon);camouCtrlzMoon=moon;
   camouCtrlzSetBloom(0,0);return moon;
 }
 function camouCtrlzSetBloom(amount,now=0){
   camouCtrlzBloom=clamp(amount,0,1);
   const phase=camouCtrlzBloom;
-  const smooth=t=>camouCtrlzEase(clamp(t,0,1));
   camouCtrlzPetals.forEach(item=>{
-    // Aeussere Blaetter zuerst, innere deutlich zeitversetzt.
-    const spread=smooth((phase-item.delay-.06*item.index/9)/(.43-item.layer*.04));
-    const breathe=phase>.98 ? .025*Math.sin(now*.0012+item.seed) : 0;
-    // Geschlossen: Blaetter umhuellen den Kern in der Tiefe.
-    // Offen: stark ausgefaecherte, nach vorne gewoelbte Schalen.
-    item.pivot.rotation.x=1.42-(1.28-item.layer*.15)*spread+breathe;
-    item.pivot.rotation.y=.20*Math.sin(item.seed)*(1-spread)+.10*Math.sin(item.seed)*spread;
-    item.pivot.scale.set(.38+.62*spread,.50+.50*spread,1);
-    const r=.08+(item.baseRadius-.08)*spread;
-    item.pivot.position.set(r*Math.sin(item.angle),r*Math.cos(item.angle),item.depth);
+    const spread=camouCtrlzBloomSmooth((phase-item.delay)/(.48-item.layer*.035));
+    const breathe=phase>.999?.009*Math.sin(now*.0011+item.seed):0;
+    const p=clamp(spread+breathe,0,1);
+    const positions=item.mesh.geometry.attributes.position;
+    const arr=positions.array,from=item.closed,to=item.opened;
+    for(let k=0;k<arr.length;k++)arr[k]=from[k]+(to[k]-from[k])*p;
+    positions.needsUpdate=true;
+    item.mesh.geometry.computeVertexNormals();
+    // In der Knospe stehen alle Blaetter aufrecht, erst beim Oeffnen faechern sie aus.
+    item.pivot.rotation.x=(1-p)*.06+p*(.24+item.layer*.11);
+    item.pivot.rotation.y=.055*Math.sin(item.seed)*p;
+    item.pivot.position.z=(-.08+item.layer*.09)+p*.07;
   });
-  // Staubfaeden kommen erst nach der inneren Oeffnung zum Vorschein.
-  const pollen=smooth((phase-.57)/.26);
+  const pollen=camouCtrlzBloomSmooth((phase-.68)/.18);
   camouCtrlzStamens.forEach(({group,seed})=>{
-    group.visible=pollen>.003;
+    group.visible=pollen>.001;
     group.scale.setScalar(Math.max(.001,pollen));
-    group.rotation.x=.07*Math.sin(now*.001+seed)*pollen;
+    group.rotation.z=.025*Math.sin(now*.001+seed)*pollen;
   });
-  const keyReveal=smooth((phase-.77)/.21);
+  const keyReveal=camouCtrlzBloomSmooth((phase-.86)/.13);
   if(camouCtrlzKeyTop){
-    camouCtrlzKeyTop.visible=keyReveal>.005;
+    camouCtrlzKeyTop.visible=keyReveal>.001;
     camouCtrlzKeyTop.scale.setScalar(Math.max(.001,keyReveal));
-    camouCtrlzKeyTop.position.z=.13+.13*keyReveal;
+    camouCtrlzKeyTop.position.z=.20+.15*keyReveal;
   }
   sceneNeedsRender=true;
 }
