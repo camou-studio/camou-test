@@ -8744,7 +8744,7 @@ function camouCtrlzRoundedShape(w,h,r){
 // Blatt mit zwei echten Geometriezustaenden: geschlossene Knospe und offene Blume.
 // Jeder Vertex wird pro Frame zwischen beiden Formen interpoliert.
 function camouCtrlzMakePetal(length,width,layer,index,base,tip){
-  const rows=28,cols=14,closed=[],opened=[],colors=[],indices=[];
+  const rows=64,cols=36,closed=[],opened=[],colors=[],indices=[];
   const c0=new THREE.Color(base),c1=new THREE.Color(tip),shade=new THREE.Color();
   const seed=index*1.37+layer*2.41;
   for(let i=0;i<=rows;i++){
@@ -8770,13 +8770,17 @@ function camouCtrlzMakePetal(length,width,layer,index,base,tip){
       opened.push(x,y,z);
       shade.copy(c0).lerp(c1,Math.pow(t,.86));
       // Feine Mittelader und seitlich abzweigende Blattadern.
-      const centralVein=Math.exp(-Math.pow(v/.043,2));
-      const branchA=Math.sin(t*35+Math.abs(v)*12+seed*.12);
-      const branchB=Math.sin(t*35-Math.abs(v)*12+seed*.12);
-      const branches=Math.pow(Math.max(0,Math.max(branchA,branchB)),15);
-      const fibres=Math.sin(53*t+v*19+seed)*Math.sin(79*t-v*13);
-      const mottling=Math.sin(t*9+seed)*Math.sin(v*7-t*4+seed);
-      shade.multiplyScalar(.945+.032*mottling+.009*fibres-.045*centralVein-.024*branches);
+      const centralVein=Math.exp(-Math.pow(v/.028,2));
+      // Zwei Familien fein verzweigter Blattadern, mit sanfter Variation.
+      const veinA=Math.sin(31*t+Math.abs(v)*15+seed*.12);
+      const veinB=Math.sin(31*t-Math.abs(v)*15+seed*.12);
+      const branches=Math.pow(Math.max(0,Math.max(veinA,veinB)),20);
+      const fineBranches=Math.pow(Math.max(0,Math.sin(73*t+Math.abs(v)*27+seed)),26);
+      const fibres=Math.sin(113*t+v*35+seed)*Math.sin(151*t-v*41);
+      const mottling=Math.sin(t*13+seed)*Math.sin(v*11-t*6+seed);
+      const longitudinal=Math.sin(v*70+2*Math.sin(t*7+seed));
+      shade.multiplyScalar(.91+.065*mottling+.018*fibres+.016*longitudinal
+        -.075*centralVein-.058*branches-.023*fineBranches);
       colors.push(shade.r,shade.g,shade.b);
       if(i<rows&&j<cols){const k=i*(cols+1)+j;
         indices.push(k,k+1,k+cols+1,k+1,k+cols+2,k+cols+1);}
@@ -8792,10 +8796,20 @@ function camouCtrlzCreateMoon(){
   if(camouCtrlzMoon)return camouCtrlzMoon;
   const moon=new THREE.Group();moon.position.copy(camouCtrlzMoonHome);
   camouCtrlzPetals=[];camouCtrlzStamens=[];
-  // Weicher Blütenboden in Altrosa statt eines grünen, kantigen Kegels.
-  const calyx=new THREE.Mesh(new THREE.SphereGeometry(.28,28,18),
-    new THREE.MeshStandardMaterial({color:0x985a82,roughness:1,metalness:0}));
-  calyx.scale.set(.95,.95,.33);calyx.position.z=-.19;moon.add(calyx);
+  // Kompakter, organischer Blütenboden direkt an der Ansatzstelle der Blätter.
+  // Kein abgesetzter, schwebender Körper mehr.
+  const calyxMaterial=new THREE.MeshStandardMaterial({
+    color:0xa86a8e,roughness:1,metalness:0,side:THREE.DoubleSide
+  });
+  const calyx=new THREE.Mesh(new THREE.SphereGeometry(.20,32,24),calyxMaterial);
+  calyx.scale.set(1,1,.75);
+  calyx.position.z=-.055;
+  moon.add(calyx);
+  // Kleiner Übergang vom Blütenboden zu den Ansatzpunkten der Blätter.
+  const receptacle=new THREE.Mesh(new THREE.SphereGeometry(.135,24,16),
+    new THREE.MeshStandardMaterial({color:0xbd7b9a,roughness:1,metalness:0}));
+  receptacle.position.z=.055;
+  moon.add(receptacle);
   const palettes=[
     [0x8f2e7c,0xf5a4bf],[0x9b3768,0xffa47c],[0x8b3c9a,0xe4a4dc],
     [0xa53c73,0xf7c58e],[0x863e91,0xf5b4ce],[0xbd4b70,0xf7b88c]
@@ -8813,7 +8827,12 @@ function camouCtrlzCreateMoon(){
         layer.width,li,i,pair[0],pair[1]);
       const material=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,
         roughness:1,metalness:0,transparent:true,opacity:.97,depthWrite:true});
-      const mesh=new THREE.Mesh(data.geo,material);pivot.add(mesh);moon.add(pivot);
+      const mesh=new THREE.Mesh(data.geo,material);
+      // Die Knospe und die geöffnete Blüte haben stark unterschiedliche
+      // Ausdehnungen. Die ursprüngliche Bounding-Sphere der Knospe darf
+      // die geöffneten Blätter beim Herauszoomen nicht weg-cullen.
+      mesh.frustumCulled=false;
+      pivot.add(mesh);moon.add(pivot);
       camouCtrlzPetals.push({pivot,mesh,closed:data.closed,opened:data.opened,
         delay:layer.delay,layer:li,index:i,seed:i*.81+li*1.7});
     }
@@ -8868,6 +8887,8 @@ function camouCtrlzSetBloom(amount,now=0){
     for(let k=0;k<arr.length;k++)arr[k]=from[k]+(to[k]-from[k])*p;
     positions.needsUpdate=true;
     item.mesh.geometry.computeVertexNormals();
+    // Bounding-Sphere nicht aus dem geschlossenen Knospenzustand übernehmen.
+    // frustumCulled=false sichert die Sichtbarkeit bei allen Zoomstufen.
     // In der Knospe stehen alle Blaetter aufrecht, erst beim Oeffnen faechern sie aus.
     item.pivot.rotation.x=(1-p)*.06+p*(.24+item.layer*.11);
     item.pivot.rotation.y=.055*Math.sin(item.seed)*p;
