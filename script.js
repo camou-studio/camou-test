@@ -8721,40 +8721,106 @@ function camouCtrlzApplyPose(s, progress) {
 }
 
 
-// Nur ein dritter Himmelskoerper. Kein zusaetzlicher mineralischer Planet.
+// CTRLZ / BLOOM KEY: skulpturaler Himmelskoerper statt Kugel.
+// Eigene Gruppe bleibt vollstaendig mit der vorhandenen Steuerung drehbar.
+let camouCtrlzPetals=[];
+let camouCtrlzKeyTop=null;
+let camouCtrlzBloom=0;
+function camouCtrlzRoundedShape(w,h,r){
+  const s=new THREE.Shape(), x=-w/2, y=-h/2;
+  s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);
+  s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);
+  s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);
+  return s;
+}
+function camouCtrlzCreatePetalGeometry(length,width){
+  const vertices=[],uv=[],indices=[];
+  const rows=20,cols=10;
+  for(let i=0;i<=rows;i++){
+    const t=i/rows;
+    // Organische, zum Ende spitz zulaufende Blattform mit gekruemmter Tiefe.
+    const spread=Math.pow(Math.sin(Math.PI*t),.75)*(0.82+.18*t);
+    for(let j=0;j<=cols;j++){
+      const v=j/cols*2-1;
+      vertices.push(v*width*spread, t*length,
+        .16*Math.sin(t*Math.PI)-.28*t*t+.24*v*v*spread);
+      uv.push(j/cols,t);
+      if(i<rows&&j<cols){const k=i*(cols+1)+j;
+        indices.push(k,k+1,k+cols+1,k+1,k+cols+2,k+cols+1);
+      }
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setIndex(indices);g.computeVertexNormals();return g;
+}
 function camouCtrlzCreateMoon(){
   if(camouCtrlzMoon)return camouCtrlzMoon;
-  const c=document.createElement('canvas');c.width=1024;c.height=512;
-  const g=c.getContext('2d');
-  const gradient=g.createLinearGradient(0,0,1024,512);
-  gradient.addColorStop(0,'#b6d4d0');gradient.addColorStop(.5,'#779da4');
-  gradient.addColorStop(1,'#345d69');g.fillStyle=gradient;g.fillRect(0,0,1024,512);
-  for(let i=0;i<750;i++){
-    const x=(i*197.3)%1024,y=(i*89.7)%512,r=2+(i*13%54);
-    g.fillStyle=i%3?'rgba(27,59,73,.12)':'rgba(255,250,229,.13)';
-    g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();
-  }
-  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
   const moon=new THREE.Group();moon.position.copy(camouCtrlzMoonHome);
-  const surface=new THREE.Mesh(new THREE.SphereGeometry(1.3,mobile?48:96,mobile?32:64),
-    new THREE.MeshStandardMaterial({map:tex,roughness:.92}));moon.add(surface);
-  // Die Single wird direkt auf der Mondoberflaeche angezeigt.
-  const labelCanvas=document.createElement('canvas');
-  labelCanvas.width=1024;labelCanvas.height=512;
-  const l=labelCanvas.getContext('2d');
-  l.textAlign='center';l.textBaseline='middle';
-  l.shadowColor='rgba(0,0,0,.5)';l.shadowBlur=16;
-  l.fillStyle='#FCFCFC';l.font='300 156px Manrope,Arial,sans-serif';
-  l.fillText('ctrlz',512,228);
-  l.font="500 32px 'DM Mono',monospace";
-  l.fillText('SINGLE / NEU',512,338);
-  const labelTex=new THREE.CanvasTexture(labelCanvas);
-  labelTex.colorSpace=THREE.SRGBColorSpace;
-  const label=new THREE.Mesh(new THREE.PlaneGeometry(2.15,1.075),
-    new THREE.MeshBasicMaterial({map:labelTex,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
-  label.position.z=1.305;moon.add(label);
+  const petals=new THREE.Group();moon.add(petals);
+  const colors=[0xCE92A8,0xBDA2C9,0xD5B3BE,0xAEB7C7,
+    0xD9A9A8,0xB0A0C6,0xD6C3C7,0xB5A3B4,0xD8B5A9];
+  camouCtrlzPetals=[];
+  for(let i=0;i<9;i++){
+    const pivot=new THREE.Group();
+    const angle=i*Math.PI*2/9;
+    pivot.rotation.z=-angle;
+    pivot.position.set(.26*Math.sin(angle),.26*Math.cos(angle),.17);
+    const material=new THREE.MeshPhysicalMaterial({
+      color:colors[i],side:THREE.DoubleSide,metalness:.12,roughness:.46,
+      transparent:true,opacity:.94,depthWrite:true,clearcoat:.5,
+      clearcoatRoughness:.28
+    });
+    const petal=new THREE.Mesh(camouCtrlzCreatePetalGeometry(2.0+(i%3)*.16,.57),material);
+    petal.rotation.z=(i%2?1:-1)*.07;
+    pivot.add(petal);petals.add(pivot);camouCtrlzPetals.push(pivot);
+  }
+  // Dunkler mechanischer Sockel, sichtbar auch von hinten.
+  const base=new THREE.Mesh(
+    new THREE.CylinderGeometry(.72,.83,.48,9),
+    new THREE.MeshStandardMaterial({color:0x25282F,metalness:.62,roughness:.34})
+  );base.rotation.x=Math.PI/2;base.position.z=.18;moon.add(base);
+  const key=new THREE.Group();key.position.z=.53;moon.add(key);
+  const keyBody=new THREE.Mesh(
+    new THREE.ExtrudeGeometry(camouCtrlzRoundedShape(1.55,1.48,.23),{
+      depth:.30,bevelEnabled:true,bevelThickness:.09,bevelSize:.075,bevelSegments:3,curveSegments:6
+    }),
+    new THREE.MeshStandardMaterial({color:0x292D36,metalness:.34,roughness:.32})
+  );keyBody.position.z=-.15;key.add(keyBody);
+  const face=document.createElement('canvas');face.width=768;face.height=768;
+  const c=face.getContext('2d');
+  c.fillStyle='#343A43';c.fillRect(0,0,768,768);
+  const grad=c.createLinearGradient(0,0,768,768);
+  grad.addColorStop(0,'#E5DFE9');grad.addColorStop(1,'#B6AFC4');
+  c.fillStyle=grad;c.font='600 145px Manrope,Arial,sans-serif';
+  c.textAlign='center';c.textBaseline='middle';c.fillText('ctrlz',384,375);
+  c.fillStyle='#A8A5B3';c.font="500 30px 'DM Mono',monospace";
+  c.fillText('PRESS TO UNDO',384,507);
+  const faceTexture=new THREE.CanvasTexture(face);faceTexture.colorSpace=THREE.SRGBColorSpace;
+  const faceMesh=new THREE.Mesh(new THREE.PlaneGeometry(1.37,1.30),
+    new THREE.MeshBasicMaterial({map:faceTexture,side:THREE.DoubleSide}));
+  faceMesh.position.z=.255;key.add(faceMesh);
+  camouCtrlzKeyTop=key;
+  // Ein feiner metallischer Ring gibt der offenen Form von hinten Struktur.
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(.86,.035,8,64),
+    new THREE.MeshStandardMaterial({color:0xA9A2B2,metalness:.8,roughness:.27}));
+  ring.position.z=-.11;moon.add(ring);
   moon.visible=false;scene.add(moon);camouCtrlzMoon=moon;
+  camouCtrlzSetBloom(0,0);
   return moon;
+}
+function camouCtrlzSetBloom(amount,now=0){
+  camouCtrlzBloom=clamp(amount,0,1);
+  const eased=camouCtrlzEase(camouCtrlzBloom);
+  camouCtrlzPetals.forEach((pivot,i)=>{
+    // Geschlossene Knospe wird zur grossen offenen Blume.
+    pivot.rotation.x=1.27-eased*1.18;
+    pivot.rotation.y=(i%2?1:-1)*(.13+eased*.09);
+    if(eased>.99){pivot.rotation.x+=.018*Math.sin(now*.0009+i*.85);}
+  });
+  if(camouCtrlzKeyTop)camouCtrlzKeyTop.position.z=.53+.10*eased;
 }
 
 const camouCtrlzOverlay=document.createElement('div');
@@ -8805,7 +8871,7 @@ function camouCtrlzStart(event){
   if(!homeVideo.paused)homeVideo.pause();
   camouPauseBothAmbientLoops();
   camouCtrlzTouches.clear();camouCtrlzInertiaX=camouCtrlzInertiaY=0;
-  moon.visible=true;moon.quaternion.identity();
+  moon.visible=true;moon.quaternion.identity();camouCtrlzSetBloom(0);
   // Mond ist von der Ausgangskamera aus hinter der Hauptkugel verdeckt.
   camouCtrlzOverlay.style.display='block';sceneNeedsRender=true;
 }
@@ -8920,11 +8986,13 @@ function camouCtrlzTick(now){
   const u=camouCtrlzEase((now-s.start)/duration);
   const orbitRadius=Math.max(17,s.fromCamera.length()+5);
   if(s.phase==='out'){
+    camouCtrlzSetBloom(0,now);
     camera.position.copy(s.fromCamera).lerp(new THREE.Vector3(0,0,orbitRadius),u);
     camera.quaternion.copy(s.fromQuaternion).slerp(new THREE.Quaternion(),u);
     camouCtrlzRecordPose(s, (0+u)/4);
     if(u>=1){s.phase='orbit';s.start=now;}
   }else if(s.phase==='orbit'){
+    camouCtrlzSetBloom(0,now);
     // Echter Kamerabogen um die camOu-Hauptkugel, kein neues Planetensystem.
     const angle=u*2.75;
     camera.position.set(orbitRadius*Math.sin(angle),2.0*Math.sin(Math.PI*u),
@@ -8933,6 +9001,7 @@ function camouCtrlzTick(now){
     camouCtrlzRecordPose(s, (1+u)/4);
     if(u>=1){s.phase='reveal';s.start=now;}
   }else if(s.phase==='reveal'){
+    camouCtrlzSetBloom(.14*u,now);
     // Erst nach dem Umlauf wendet sich der Blick dem Mond zu.
     const start=new THREE.Vector3(orbitRadius*Math.sin(2.75),0,orbitRadius*Math.cos(2.75));
     const end=new THREE.Vector3(5.5,2.3,-13.2);
@@ -8941,6 +9010,7 @@ function camouCtrlzTick(now){
     camouCtrlzRecordPose(s, (2+u)/4);
     if(u>=1){s.phase='approach';s.start=now;}
   }else if(s.phase==='approach'){
+    camouCtrlzSetBloom(.14+.86*u,now);
     const start=new THREE.Vector3(5.5,2.3,-13.2);
     const end=camouCtrlzMoonHome.clone().add(new THREE.Vector3(0,.18,4.1));
     camera.position.copy(start).lerp(end,u);
@@ -8950,6 +9020,7 @@ function camouCtrlzTick(now){
       history.pushState({camouCtrlz:true},'',CAMOU_CTRLZ_URL.pathname);
     }
   }else if(s.phase==='arrived'){
+    camouCtrlzSetBloom(1,now);
     camera.position.lerp(camouCtrlzTarget.copy(camouCtrlzMoonHome).add(
       new THREE.Vector3(0,.18,s.moonDistance)),.16);
     camera.lookAt(camouCtrlzMoonHome);
@@ -8965,11 +9036,13 @@ function camouCtrlzTick(now){
       const last=s.flightPath[s.flightPath.length-1];
       camera.position.copy(s.returnCamera).lerp(last.position,blend);
       camera.quaternion.copy(s.returnQuaternion).slerp(last.quaternion,blend);
+      camouCtrlzSetBloom(1,now);
     }else{
       // Exakt dieselbe Route wie beim Hinflug, aber zeitlich rueckwaerts.
       const reverseElapsed=elapsed-s.returnBlendDuration;
       const reverseProgress=1-clamp(reverseElapsed/s.returnDuration,0,1);
       camouCtrlzApplyPose(s,reverseProgress);
+      camouCtrlzSetBloom(clamp((reverseProgress-.5)*2,0,1),now);
     }
     if(elapsed>=s.returnBlendDuration+s.returnDuration){
       moon.visible=false;
