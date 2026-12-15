@@ -8688,6 +8688,38 @@ let camouCtrlzState=null,camouCtrlzMoon=null;
 let camouCtrlzPreviousUrl='';
 const camouCtrlzTouches=new Map();
 let camouCtrlzInertiaX=0,camouCtrlzInertiaY=0;
+// Jede Kamerapose des Hinflugs wird mit ihrer Position auf der Zeitachse gespeichert.
+// Der Rueckflug spielt exakt diese Posen in umgekehrter Reihenfolge ab.
+function camouCtrlzRecordPose(s, progress) {
+  const pose = {
+    t: progress,
+    position: camera.position.clone(),
+    quaternion: camera.quaternion.clone()
+  };
+  const previous = s.flightPath[s.flightPath.length - 1];
+  if (previous && Math.abs(previous.t - progress) < 0.000001) {
+    s.flightPath[s.flightPath.length - 1] = pose;
+  } else {
+    s.flightPath.push(pose);
+  }
+}
+function camouCtrlzApplyPose(s, progress) {
+  const path = s.flightPath;
+  if (!path.length) return;
+  progress = clamp(progress, 0, 1);
+  let low = 0, high = path.length - 1;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (path[mid].t < progress) low = mid + 1;
+    else high = mid;
+  }
+  const b = path[low];
+  const a = path[Math.max(0, low - 1)];
+  const mix = b.t === a.t ? 0 : clamp((progress - a.t) / (b.t - a.t), 0, 1);
+  camera.position.copy(a.position).lerp(b.position, mix);
+  camera.quaternion.copy(a.quaternion).slerp(b.quaternion, mix);
+}
+
 
 // Nur ein dritter Himmelskoerper. Kein zusaetzlicher mineralischer Planet.
 function camouCtrlzCreateMoon(){
@@ -8755,6 +8787,8 @@ function camouCtrlzStart(event){
   // Bestehende Himmelskoerper behalten beim Kameraflug ihre Weltposition.
   // Three.js attach() erhaelt die aktuelle Welttransformation.
   camera.updateMatrixWorld(true);
+  const sunLocal={position:camouSun.position.clone(),quaternion:camouSun.quaternion.clone(),scale:camouSun.scale.clone()};
+  const planetLocal={position:camouPlanet.position.clone(),quaternion:camouPlanet.quaternion.clone(),scale:camouPlanet.scale.clone()};
   scene.attach(camouSun);
   scene.attach(camouPlanet);
   camouCtrlzPreviousUrl=location.href;
@@ -8762,8 +8796,9 @@ function camouCtrlzStart(event){
     fromCamera:camera.position.clone(),fromQuaternion:camera.quaternion.clone(),
     fromRotationX:rotationX,fromRotationY:rotationY,fromZoom:currentZoom,
     fromGlobePosition:globeGroup.position.clone(),fromGlobeScale:globeGroup.scale.clone(),
-    hiddenVisibility:camouCtrlzVisibility,
-    moonDistance:4.1};
+    hiddenVisibility:camouCtrlzVisibility, sunLocal, planetLocal,
+    flightPath:[], moonDistance:4.1};
+  camouCtrlzRecordPose(camouCtrlzState, 0);
   menuAnimating=false;camouNavPhase='idle';velocityX=velocityY=0;
   isDragging=false;pointers.clear();pointerStart=null;
   stage.classList.remove('dragging');
@@ -8779,6 +8814,9 @@ function camouCtrlzReturn(){
   s.phase='return';s.start=performance.now();
   s.returnCamera=camera.position.clone();
   s.returnQuaternion=camera.quaternion.clone();
+  // Vom aktuell gezoomten/gedrehten Mond zur letzten Hinflugpose ueberblenden.
+  s.returnDuration=(camouCtrlzReduced?400:2200)*4;
+  s.returnBlendDuration=camouCtrlzReduced?100:350;
   camouCtrlzTouches.clear();sceneNeedsRender=true;
 }
 camouCtrlzBack.addEventListener('click',camouCtrlzReturn);
@@ -8884,6 +8922,7 @@ function camouCtrlzTick(now){
   if(s.phase==='out'){
     camera.position.copy(s.fromCamera).lerp(new THREE.Vector3(0,0,orbitRadius),u);
     camera.quaternion.copy(s.fromQuaternion).slerp(new THREE.Quaternion(),u);
+    camouCtrlzRecordPose(s, (0+u)/4);
     if(u>=1){s.phase='orbit';s.start=now;}
   }else if(s.phase==='orbit'){
     // Echter Kamerabogen um die camOu-Hauptkugel, kein neues Planetensystem.
@@ -8891,6 +8930,7 @@ function camouCtrlzTick(now){
     camera.position.set(orbitRadius*Math.sin(angle),2.0*Math.sin(Math.PI*u),
       orbitRadius*Math.cos(angle));
     camera.lookAt(camouCtrlzOrigin);
+    camouCtrlzRecordPose(s, (1+u)/4);
     if(u>=1){s.phase='reveal';s.start=now;}
   }else if(s.phase==='reveal'){
     // Erst nach dem Umlauf wendet sich der Blick dem Mond zu.
@@ -8898,12 +8938,14 @@ function camouCtrlzTick(now){
     const end=new THREE.Vector3(5.5,2.3,-13.2);
     camera.position.copy(start).lerp(end,u);
     camera.lookAt(camouCtrlzTarget.copy(camouCtrlzOrigin).lerp(camouCtrlzMoonHome,u));
+    camouCtrlzRecordPose(s, (2+u)/4);
     if(u>=1){s.phase='approach';s.start=now;}
   }else if(s.phase==='approach'){
     const start=new THREE.Vector3(5.5,2.3,-13.2);
     const end=camouCtrlzMoonHome.clone().add(new THREE.Vector3(0,.18,4.1));
     camera.position.copy(start).lerp(end,u);
     camera.lookAt(camouCtrlzMoonHome);
+    camouCtrlzRecordPose(s, (3+u)/4);
     if(u>=1){s.phase='arrived';s.start=now;
       history.pushState({camouCtrlz:true},'',CAMOU_CTRLZ_URL.pathname);
     }
@@ -8916,14 +8958,31 @@ function camouCtrlzTick(now){
       camouCtrlzInertiaX*=.88;camouCtrlzInertiaY*=.88;
     }
   }else if(s.phase==='return'){
-    camera.position.copy(s.returnCamera).lerp(s.fromCamera,u);
-    camera.quaternion.copy(s.returnQuaternion).slerp(s.fromQuaternion,u);
-    if(u>=1){
+    const elapsed=Math.max(0,now-s.start);
+    if(elapsed<s.returnBlendDuration){
+      // Erst weich vom aktuellen Mond-Zoom zur letzten Anflug-Pose.
+      const blend=camouCtrlzEase(elapsed/s.returnBlendDuration);
+      const last=s.flightPath[s.flightPath.length-1];
+      camera.position.copy(s.returnCamera).lerp(last.position,blend);
+      camera.quaternion.copy(s.returnQuaternion).slerp(last.quaternion,blend);
+    }else{
+      // Exakt dieselbe Route wie beim Hinflug, aber zeitlich rueckwaerts.
+      const reverseElapsed=elapsed-s.returnBlendDuration;
+      const reverseProgress=1-clamp(reverseElapsed/s.returnDuration,0,1);
+      camouCtrlzApplyPose(s,reverseProgress);
+    }
+    if(elapsed>=s.returnBlendDuration+s.returnDuration){
       moon.visible=false;
       camera.position.copy(s.fromCamera);camera.quaternion.copy(s.fromQuaternion);
       camera.updateMatrixWorld(true);
       camera.attach(camouSun);
       camera.attach(camouPlanet);
+      camouSun.position.copy(s.sunLocal.position);
+      camouSun.quaternion.copy(s.sunLocal.quaternion);
+      camouSun.scale.copy(s.sunLocal.scale);
+      camouPlanet.position.copy(s.planetLocal.position);
+      camouPlanet.quaternion.copy(s.planetLocal.quaternion);
+      camouPlanet.scale.copy(s.planetLocal.scale);
       globeGroup.position.copy(s.fromGlobePosition);
       globeGroup.scale.copy(s.fromGlobeScale);
       rotationX=s.fromRotationX;rotationY=s.fromRotationY;currentZoom=s.fromZoom;
