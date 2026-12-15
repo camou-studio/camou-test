@@ -8792,10 +8792,49 @@ function camouCtrlzMakePetal(length,width,layer,index,base,tip){
   geo.setIndex(indices);geo.computeVertexNormals();
   return {geo,closed:new Float32Array(closed),opened:new Float32Array(opened)};
 }
+// V15: Materialwechsel, ohne Geometrie oder Flugsteuerung zu veraendern.
+let camouCtrlzMetalEnvironment=null;
+let camouCtrlzMetalBase=[];
+function camouCtrlzGetMetalEnvironment(){
+  if(camouCtrlzMetalEnvironment)return camouCtrlzMetalEnvironment;
+  const c=document.createElement('canvas');c.width=512;c.height=256;
+  const g=c.getContext('2d');
+  const bg=g.createLinearGradient(0,0,0,256);
+  bg.addColorStop(0,'#dce8f4');bg.addColorStop(.42,'#657487');
+  bg.addColorStop(.56,'#202a36');bg.addColorStop(1,'#9ba5ad');
+  g.fillStyle=bg;g.fillRect(0,0,512,256);
+  for(const [x,y,w,h] of [[24,35,78,105],[220,18,40,150],[385,65,92,65]]){
+    const light=g.createLinearGradient(x,0,x+w,0);
+    light.addColorStop(0,'#ffffff00');light.addColorStop(.25,'#ffffff');
+    light.addColorStop(.75,'#e7f2ff');light.addColorStop(1,'#ffffff00');
+    g.fillStyle=light;g.fillRect(x,y,w,h);
+  }
+  const tex=new THREE.CanvasTexture(c);
+  tex.mapping=THREE.EquirectangularReflectionMapping;
+  tex.colorSpace=THREE.SRGBColorSpace;
+  camouCtrlzMetalEnvironment=tex;return tex;
+}
+function camouCtrlzMetalMaterial(mat,m){
+  const env=m>0?camouCtrlzGetMetalEnvironment():null;
+  if(mat.envMap!==env){mat.envMap=env;mat.needsUpdate=true;}
+  mat.envMapIntensity=1.15*m;
+  mat.metalness=.88*m;
+  mat.roughness=1-.66*m;
+}
+function camouCtrlzPetalMetal(item,m){
+  const geo=item.mesh.geometry;
+  if(item.lastMetal===m&&item.lastMetalGeo===geo)return;
+  const attr=geo.attributes.color;
+  const a=attr.array, natural=item.naturalColors, metal=item.metalColors;
+  for(let i=0;i<a.length;i++)a[i]=natural[i]+(metal[i]-natural[i])*m;
+  attr.needsUpdate=true;
+  camouCtrlzMetalMaterial(item.mesh.material,m);
+  item.lastMetal=m;item.lastMetalGeo=geo;
+}
 function camouCtrlzCreateMoon(){
   if(camouCtrlzMoon)return camouCtrlzMoon;
   const moon=new THREE.Group();moon.position.copy(camouCtrlzMoonHome);
-  camouCtrlzPetals=[];camouCtrlzStamens=[];
+  camouCtrlzPetals=[];camouCtrlzStamens=[];camouCtrlzMetalBase=[];
   // Kompakter, organischer Blütenboden direkt an der Ansatzstelle der Blätter.
   // Kein abgesetzter, schwebender Körper mehr.
   const calyxMaterial=new THREE.MeshStandardMaterial({
@@ -8810,6 +8849,7 @@ function camouCtrlzCreateMoon(){
     new THREE.MeshStandardMaterial({color:0xbd7b9a,roughness:1,metalness:0}));
   receptacle.position.z=.055;
   moon.add(receptacle);
+  camouCtrlzMetalBase=[calyx.material,receptacle.material].map(mat=>({mat,color:mat.color.clone()}));
   const palettes=[
     [0x8f2e7c,0xf5a4bf],[0x9b3768,0xffa47c],[0x8b3c9a,0xe4a4dc],
     [0xa53c73,0xf7c58e],[0x863e91,0xf5b4ce],[0xbd4b70,0xf7b88c]
@@ -8840,7 +8880,15 @@ function camouCtrlzCreateMoon(){
       openGeo.attributes.position.needsUpdate=true;
       openGeo.computeVertexNormals();
       openGeo.computeBoundingSphere();
-      camouCtrlzPetals.push({pivot,mesh,closed:data.closed,opened:data.opened,
+      const naturalColors=new Float32Array(data.geo.attributes.color.array);
+      const metalColors=new Float32Array(naturalColors.length);
+      const silver=new THREE.Color(0xa9b7c7);
+      for(let k=0;k<metalColors.length;k+=3){
+        const row=Math.floor(k/3/37),col=(k/3)%37;
+        const grain=.78+.13*Math.sin(col*2.7+i)+.06*Math.sin(row*.43+col*1.8);
+        metalColors[k]=silver.r*grain;metalColors[k+1]=silver.g*grain;metalColors[k+2]=silver.b*grain;
+      }
+      camouCtrlzPetals.push({pivot,mesh,naturalColors,metalColors,closed:data.closed,opened:data.opened,
         dynamicGeo:data.geo,openGeo,usingOpen:false,
         delay:layer.delay,layer:li,index:i,seed:i*.81+li*1.7});
     }
@@ -8903,6 +8951,7 @@ function camouCtrlzSetBloom(amount,now=0){
       item.dynamicGeo.computeVertexNormals();
       item.dynamicGeo.computeBoundingSphere();
     }
+    camouCtrlzPetalMetal(item,1-camouCtrlzBloomSmooth(p));
     item.mesh.visible=true;
     item.mesh.frustumCulled=false;
     // Bounding-Sphere nicht aus dem geschlossenen Knospenzustand übernehmen.
@@ -8912,6 +8961,11 @@ function camouCtrlzSetBloom(amount,now=0){
     item.pivot.rotation.y=.055*Math.sin(item.seed)*p+breathe;
     item.pivot.position.z=(-.08+item.layer*.09)+p*.07;
   });
+  const baseMetal=1-camouCtrlzBloomSmooth(phase/.85);
+  for(const {mat,color} of camouCtrlzMetalBase){
+    mat.color.copy(color).lerp(new THREE.Color(0x8493a6),baseMetal);
+    camouCtrlzMetalMaterial(mat,baseMetal);
+  }
   const pollen=camouCtrlzBloomSmooth((phase-.68)/.18);
   camouCtrlzStamens.forEach(({group,seed})=>{
     group.visible=pollen>.001;
