@@ -8833,7 +8833,15 @@ function camouCtrlzCreateMoon(){
       // die geöffneten Blätter beim Herauszoomen nicht weg-cullen.
       mesh.frustumCulled=false;
       pivot.add(mesh);moon.add(pivot);
+      // Statische Endgeometrie: beim Zoomen keine dynamisch veraenderte
+      // Knospengeometrie weiterverwenden.
+      const openGeo=data.geo.clone();
+      openGeo.attributes.position.array.set(data.opened);
+      openGeo.attributes.position.needsUpdate=true;
+      openGeo.computeVertexNormals();
+      openGeo.computeBoundingSphere();
       camouCtrlzPetals.push({pivot,mesh,closed:data.closed,opened:data.opened,
+        dynamicGeo:data.geo,openGeo,usingOpen:false,
         delay:layer.delay,layer:li,index:i,seed:i*.81+li*1.7});
     }
   });
@@ -8882,11 +8890,21 @@ function camouCtrlzSetBloom(amount,now=0){
     const spread=camouCtrlzBloomSmooth((phase-item.delay)/(.48-item.layer*.035));
     const breathe=phase>.999?.009*Math.sin(now*.0011+item.seed):0;
     const p=clamp(spread+breathe,0,1);
-    const positions=item.mesh.geometry.attributes.position;
-    const arr=positions.array,from=item.closed,to=item.opened;
-    for(let k=0;k<arr.length;k++)arr[k]=from[k]+(to[k]-from[k])*p;
-    positions.needsUpdate=true;
-    item.mesh.geometry.computeVertexNormals();
+    // Nach der Oeffnung eine feste, vollstaendige Geometrie verwenden.
+    // Das verhindert, dass dynamische Vertexdaten beim Zoom verschwinden.
+    if(p>=.999){
+      if(!item.usingOpen){item.mesh.geometry=item.openGeo;item.usingOpen=true;}
+    }else{
+      if(item.usingOpen){item.mesh.geometry=item.dynamicGeo;item.usingOpen=false;}
+      const positions=item.dynamicGeo.attributes.position;
+      const arr=positions.array,from=item.closed,to=item.opened;
+      for(let k=0;k<arr.length;k++)arr[k]=from[k]+(to[k]-from[k])*p;
+      positions.needsUpdate=true;
+      item.dynamicGeo.computeVertexNormals();
+      item.dynamicGeo.computeBoundingSphere();
+    }
+    item.mesh.visible=true;
+    item.mesh.frustumCulled=false;
     // Bounding-Sphere nicht aus dem geschlossenen Knospenzustand übernehmen.
     // frustumCulled=false sichert die Sichtbarkeit bei allen Zoomstufen.
     // In der Knospe stehen alle Blaetter aufrecht, erst beim Oeffnen faechern sie aus.
@@ -8979,13 +8997,12 @@ function camouCtrlzStart(event){
   event?.preventDefault?.();
   if(camouCtrlzState||camouWorldFlight||camouWorldMode!=='camou')return;
   const moon=camouCtrlzCreateMoon();
-  // Alle anderen Inhaltsgruppen beim Perspektivflug ausblenden.
-  // Ihre bisherigen Sichtbarkeitswerte werden beim Rueckflug wiederhergestellt.
+  // Die Texturen und Inhaltsflaechen der camOu-Hauptkugel bleiben
+  // waehrend des gesamten Perspektivflugs sichtbar und mit ihr verbunden.
+  // Nur die eigenstaendige interaktive Projektplanet-Gruppe wird pausiert,
+  // damit keine losgeloesten Bedienelemente vor der Kamera erscheinen.
   const camouCtrlzHiddenObjects = [
-    camouSecondPlanetGroup,
-    ...CAMOU_V2_MESHES.slice(0, 7),
-    camouTracksOverlay.mesh,
-    camouCountdownOverlay.mesh
+    camouSecondPlanetGroup
   ].filter(Boolean);
   const camouCtrlzVisibility = camouCtrlzHiddenObjects.map(object => ({
     object, visible: object.visible
