@@ -1,6 +1,9 @@
 
 import * as THREE from "three";
 
+// Lokaler ctrlz-Videoplayer blockiert waehrend der Wiedergabe Ambient-Audio.
+let camouCtrlzVideoOpen = false;
+
 /* camOu – EXPLORE GLOBE
    Five freely positioned environments
    Navigation / Video / Visuals / Compass / Modals
@@ -1140,7 +1143,7 @@ function camouFadeMainLoopForPlanet() {
   camouCancelPlanetAmbientFade();
   camouCancelAmbientFade();
   if (camouAmbientAudio.paused || document.hidden ||
-      camouFeatherTeaserActive || youtubeOpen || youtubeVideoPlaying ||
+      camouFeatherTeaserActive || camouCtrlzVideoOpen || youtubeOpen || youtubeVideoPlaying ||
       !homeVideo.paused) {
     camouPauseAmbientLoop();
     return;
@@ -1155,7 +1158,7 @@ function camouFadeMainLoopForPlanet() {
   const tick = now => {
     if (generation !== camouPlanetAmbientFadeGeneration) return;
     if (camouSoundscapeMode !== "planet" || document.hidden ||
-        camouFeatherTeaserActive || youtubeOpen || youtubeVideoPlaying ||
+        camouFeatherTeaserActive || camouCtrlzVideoOpen || youtubeOpen || youtubeVideoPlaying ||
         !homeVideo.paused) {
       camouPauseAmbientLoop();
       return;
@@ -1223,6 +1226,7 @@ function camouPlayAmbientIfPossible() {
 if (
     camouSoundscapeMode !== "main" ||
     youtubeOpen ||
+    camouCtrlzVideoOpen ||
     youtubeVideoPlaying ||
     homeVideoStarting ||
     camouFeatherTeaserActive ||
@@ -1241,7 +1245,7 @@ if (
       attempt.then(() => {
         // Verhindert verspaetete Playback-Aufloesung nach einem Planetenwechsel.
         if ((camouSoundscapeMode !== "main" && !camouPlanetAmbientFadeActive) ||
-            camouFeatherTeaserActive || youtubeOpen || youtubeVideoPlaying ||
+            camouFeatherTeaserActive || camouCtrlzVideoOpen || youtubeOpen || youtubeVideoPlaying ||
             document.hidden || !homeVideo.paused) camouAmbientAudio.pause();
       }).catch(error => {
         if (error?.name !== "NotAllowedError" && error?.name !== "AbortError") {
@@ -1265,8 +1269,8 @@ function camouPauseBothAmbientLoops() {
 }
 
 function camouPlayWindIfPossible() {
-  if (camouSoundscapeMode !== "planet" || !camouAmbientGestureSeen ||
-      camouFeatherTeaserActive || youtubeOpen || youtubeVideoPlaying ||
+  if (camouCtrlzVideoOpen || camouSoundscapeMode !== "planet" || !camouAmbientGestureSeen ||
+      camouFeatherTeaserActive || camouCtrlzVideoOpen || youtubeOpen || youtubeVideoPlaying ||
       homeVideoStarting || !homeVideo.paused || document.hidden) return;
   if (!camouWindAudio.paused) return;
   camouWindAudio.volume = CAMOU_WIND_BASE_VOLUME;
@@ -8726,6 +8730,7 @@ function camouCtrlzApplyPose(s, progress) {
 let camouCtrlzPetals=[];
 let camouCtrlzStamens=[];
 let camouCtrlzKeyTop=null;
+let camouCtrlzKeyHitMesh=null;
 let camouCtrlzBloom=0;
 const camouCtrlzBloomDuration=9000;
 const camouCtrlzBloomSmooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
@@ -8764,7 +8769,14 @@ function camouCtrlzMakePetal(length,width,layer,index,base,tip){
           +.055*Math.sin(8*t+seed+v*3)*envelope;
       opened.push(x,y,z);
       shade.copy(c0).lerp(c1,Math.pow(t,.86));
-      shade.multiplyScalar(.94+.055*Math.sin(t*15+v*4+seed));
+      // Feine Mittelader und seitlich abzweigende Blattadern.
+      const centralVein=Math.exp(-Math.pow(v/.043,2));
+      const branchA=Math.sin(t*35+Math.abs(v)*12+seed*.12);
+      const branchB=Math.sin(t*35-Math.abs(v)*12+seed*.12);
+      const branches=Math.pow(Math.max(0,Math.max(branchA,branchB)),15);
+      const fibres=Math.sin(53*t+v*19+seed)*Math.sin(79*t-v*13);
+      const mottling=Math.sin(t*9+seed)*Math.sin(v*7-t*4+seed);
+      shade.multiplyScalar(.945+.032*mottling+.009*fibres-.045*centralVein-.024*branches);
       colors.push(shade.r,shade.g,shade.b);
       if(i<rows&&j<cols){const k=i*(cols+1)+j;
         indices.push(k,k+1,k+cols+1,k+1,k+cols+2,k+cols+1);}
@@ -8780,10 +8792,10 @@ function camouCtrlzCreateMoon(){
   if(camouCtrlzMoon)return camouCtrlzMoon;
   const moon=new THREE.Group();moon.position.copy(camouCtrlzMoonHome);
   camouCtrlzPetals=[];camouCtrlzStamens=[];
-  // Schmaler, botanischer Kelch statt der grossen violetten Kugel.
-  const calyx=new THREE.Mesh(new THREE.ConeGeometry(.31,.57,12,2),
-    new THREE.MeshStandardMaterial({color:0x477452,roughness:.94,metalness:0}));
-  calyx.rotation.x=Math.PI/2;calyx.position.z=-.29;moon.add(calyx);
+  // Weicher Blütenboden in Altrosa statt eines grünen, kantigen Kegels.
+  const calyx=new THREE.Mesh(new THREE.SphereGeometry(.28,28,18),
+    new THREE.MeshStandardMaterial({color:0x985a82,roughness:1,metalness:0}));
+  calyx.scale.set(.95,.95,.33);calyx.position.z=-.19;moon.add(calyx);
   const palettes=[
     [0x8f2e7c,0xf5a4bf],[0x9b3768,0xffa47c],[0x8b3c9a,0xe4a4dc],
     [0xa53c73,0xf7c58e],[0x863e91,0xf5b4ce],[0xbd4b70,0xf7b88c]
@@ -8800,7 +8812,7 @@ function camouCtrlzCreateMoon(){
       const data=camouCtrlzMakePetal(layer.length*(.95+.08*Math.sin(i*2.7)),
         layer.width,li,i,pair[0],pair[1]);
       const material=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,
-        roughness:.96,metalness:0,transparent:true,opacity:.94,depthWrite:true});
+        roughness:1,metalness:0,transparent:true,opacity:.97,depthWrite:true});
       const mesh=new THREE.Mesh(data.geo,material);pivot.add(mesh);moon.add(pivot);
       camouCtrlzPetals.push({pivot,mesh,closed:data.closed,opened:data.opened,
         delay:layer.delay,layer:li,index:i,seed:i*.81+li*1.7});
@@ -8831,7 +8843,7 @@ function camouCtrlzCreateMoon(){
     bevelSegments:3,curveSegments:8}),
     new THREE.MeshPhysicalMaterial({color:0xf4e7d8,roughness:.74,metalness:0,
       clearcoat:.12,clearcoatRoughness:.8}));
-  body.position.z=-.06;key.add(body);
+  body.position.z=-.06;key.add(body);camouCtrlzKeyHitMesh=body;
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='#f4e7d8';ctx.fillRect(0,0,512,512);
@@ -8887,6 +8899,61 @@ Object.assign(camouCtrlzBack.style,{position:'absolute',top:'max(80px,11vh)',
   cursor:'pointer',pointerEvents:'auto',font:'500 12px Manrope,Arial,sans-serif'});
 camouCtrlzOverlay.append(camouCtrlzBack);document.body.appendChild(camouCtrlzOverlay);
 
+// Lokale MP4: bleibt innerhalb der Website und wird nicht extern geoeffnet.
+const camouCtrlzVideoModal=document.createElement('div');
+Object.assign(camouCtrlzVideoModal.style,{position:'fixed',inset:'0',zIndex:'150',
+  display:'none',alignItems:'center',justifyContent:'center',padding:'20px',
+  background:'rgba(9,12,16,.82)'});
+camouCtrlzVideoModal.setAttribute('role','dialog');
+camouCtrlzVideoModal.setAttribute('aria-modal','true');
+camouCtrlzVideoModal.setAttribute('aria-label','ctrlz Video');
+const camouCtrlzVideoPanel=document.createElement('div');
+Object.assign(camouCtrlzVideoPanel.style,{width:'min(900px,96vw)',position:'relative',
+  background:'#15151a',borderRadius:'12px',padding:'44px 12px 12px',boxShadow:'0 24px 80px #0009'});
+const camouCtrlzVideoClose=document.createElement('button');
+camouCtrlzVideoClose.type='button';camouCtrlzVideoClose.textContent='SCHLIESSEN ×';
+Object.assign(camouCtrlzVideoClose.style,{position:'absolute',right:'12px',top:'9px',
+  color:'#fff',background:'transparent',border:'0',cursor:'pointer',font:'600 13px Manrope,Arial'});
+const camouCtrlzVideo=document.createElement('video');
+camouCtrlzVideo.src=new URL('./assets/ctrlz.mp4',import.meta.url).href;
+camouCtrlzVideo.controls=true;camouCtrlzVideo.playsInline=true;
+camouCtrlzVideo.preload='none';
+Object.assign(camouCtrlzVideo.style,{display:'block',width:'100%',maxHeight:'75vh',background:'#000',borderRadius:'5px'});
+camouCtrlzVideoPanel.append(camouCtrlzVideoClose,camouCtrlzVideo);
+camouCtrlzVideoModal.append(camouCtrlzVideoPanel);document.body.appendChild(camouCtrlzVideoModal);
+function camouCtrlzCloseVideo(){
+  if(!camouCtrlzVideoOpen)return;
+  camouCtrlzVideo.pause();camouCtrlzVideoOpen=false;
+  camouCtrlzVideoModal.style.display='none';
+  if(!camouCtrlzState)camouPlaySelectedAmbientIfPossible();
+}
+function camouCtrlzOpenVideo(){
+  if(!camouCtrlzState||camouCtrlzState.phase!=='arrived'||camouCtrlzBloom<.995)return;
+  camouCtrlzVideoOpen=true;
+  camouPauseBothAmbientLoops();
+  if(!homeVideo.paused)homeVideo.pause();
+  camouCtrlzVideoModal.style.display='flex';
+  camouCtrlzVideo.play().catch(()=>{ /* Browser verlangt ggf. Play-Klick */ });
+}
+camouCtrlzVideoClose.addEventListener('click',camouCtrlzCloseVideo);
+camouCtrlzVideoModal.addEventListener('click',e=>{
+  if(e.target===camouCtrlzVideoModal)camouCtrlzCloseVideo();
+});
+camouCtrlzVideo.addEventListener('ended',camouCtrlzCloseVideo);
+const camouCtrlzKeyRaycaster=new THREE.Raycaster();
+const camouCtrlzKeyPointer=new THREE.Vector2();
+let camouCtrlzTapStart=null;
+function camouCtrlzHitKey(e){
+  if(!camouCtrlzKeyHitMesh||!camouCtrlzKeyTop?.visible)return false;
+  const rect=renderer.domElement.getBoundingClientRect();
+  camouCtrlzKeyPointer.set((e.clientX-rect.left)/rect.width*2-1,
+    -(e.clientY-rect.top)/rect.height*2+1);
+  camouCtrlzKeyRaycaster.setFromCamera(camouCtrlzKeyPointer,camera);
+  camouCtrlzMoon.updateMatrixWorld(true);
+  return camouCtrlzKeyRaycaster.intersectObject(camouCtrlzKeyHitMesh,false).length>0;
+}
+
+
 function camouCtrlzStart(event){
   event?.preventDefault?.();
   if(camouCtrlzState||camouWorldFlight||camouWorldMode!=='camou')return;
@@ -8929,6 +8996,7 @@ function camouCtrlzStart(event){
   camouCtrlzOverlay.style.display='block';sceneNeedsRender=true;
 }
 function camouCtrlzReturn(){
+  camouCtrlzCloseVideo();
   const s=camouCtrlzState;if(!s||s.phase==='return')return;
   s.phase='return';s.start=performance.now();
   s.returnBloom=camouCtrlzBloom;
@@ -8969,9 +9037,10 @@ function camouCtrlzRotate(dx,dy){
 renderer.domElement.addEventListener('pointerdown',e=>{
   if(!camouCtrlzState)return;
   e.stopImmediatePropagation();e.preventDefault();
-  if(camouCtrlzState.phase!=='arrived')return;
+  if(camouCtrlzState.phase!=='arrived'||camouCtrlzVideoOpen)return;
   renderer.domElement.setPointerCapture(e.pointerId);
   camouCtrlzTouches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  camouCtrlzTapStart={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
   camouCtrlzInertiaX=camouCtrlzInertiaY=0;
 },true);
 renderer.domElement.addEventListener('pointermove',e=>{
@@ -8981,6 +9050,7 @@ renderer.domElement.addEventListener('pointermove',e=>{
   e.preventDefault();
   const old=camouCtrlzTouches.get(e.pointerId);
   const dx=e.clientX-old.x,dy=e.clientY-old.y;
+  if(camouCtrlzTapStart?.id===e.pointerId && Math.hypot(e.clientX-camouCtrlzTapStart.x,e.clientY-camouCtrlzTapStart.y)>9)camouCtrlzTapStart.moved=true;
   camouCtrlzTouches.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(camouCtrlzTouches.size===1){
     camouCtrlzRotate(dx*.005,dy*.005);
@@ -8997,7 +9067,14 @@ renderer.domElement.addEventListener('pointermove',e=>{
 for(const type of ['pointerup','pointercancel','lostpointercapture']){
   renderer.domElement.addEventListener(type,e=>{
     if(!camouCtrlzState)return;
-    e.stopImmediatePropagation();camouCtrlzTouches.delete(e.pointerId);
+    e.stopImmediatePropagation();
+    if(type==='pointerup'&&camouCtrlzTapStart?.id===e.pointerId&&
+       !camouCtrlzTapStart.moved&&camouCtrlzTouches.size===1&&
+       camouCtrlzState.phase==='arrived'&&camouCtrlzHitKey(e)){
+      camouCtrlzOpenVideo();
+    }
+    if(camouCtrlzTapStart?.id===e.pointerId)camouCtrlzTapStart=null;
+    camouCtrlzTouches.delete(e.pointerId);
     camouCtrlzState.pinchDistance=0;
   },true);
 }
@@ -9011,7 +9088,7 @@ stage.addEventListener('wheel',e=>{
 },true);
 window.addEventListener('keydown',e=>{
   if(!camouCtrlzState)return;
-  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();camouCtrlzReturn();return;}
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(camouCtrlzVideoOpen)camouCtrlzCloseVideo();else camouCtrlzReturn();return;}
   const d={ArrowLeft:[-.16,0],ArrowRight:[.16,0],ArrowUp:[0,-.16],ArrowDown:[0,.16]}[e.key];
   if(d){e.preventDefault();e.stopImmediatePropagation();
     if(camouCtrlzState.phase==='arrived')camouCtrlzRotate(d[0],d[1]);
